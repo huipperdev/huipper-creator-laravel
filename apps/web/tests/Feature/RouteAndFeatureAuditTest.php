@@ -65,6 +65,8 @@ class RouteAndFeatureAuditTest extends TestCase
             '/admin/referrals',
             '/admin/support-cms',
             '/admin/branding',
+            '/admin/themes',
+            '/admin/plugins',
             '/admin/analytics',
             '/admin/integrations',
             '/admin/mobile-app',

@@ -17,12 +17,12 @@ return new class extends Migration
             $table->foreignId('category_id')->nullable()->constrained('categories')->nullOnDelete();
             $table->text('caption')->nullable();
             $table->text('teaser_text')->nullable();
-            $table->jsonb('tags')->nullable();
-            $table->text('access_mode')->default('public_free')->index();
+            $table->json('tags')->nullable();
+            $table->string('access_mode', 191)->default('public_free')->index();
             $table->unsignedBigInteger('ppv_price_minor')->nullable();
             $table->char('ppv_currency', 3)->default('USD');
             $table->boolean('comments_enabled')->default(true);
-            $table->text('state')->default('draft')->index();
+            $table->string('state', 191)->default('draft')->index();
             $table->unsignedInteger('current_version')->default(1);
             $table->unsignedInteger('likes_count')->default(0);
             $table->unsignedInteger('comments_count')->default(0);
@@ -52,7 +52,7 @@ return new class extends Migration
             $table->text('caption')->nullable();
             $table->text('access_mode');
             $table->unsignedBigInteger('ppv_price_minor')->nullable();
-            $table->jsonb('media_asset_ids');
+            $table->json('media_asset_ids');
             $table->foreignId('edited_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestampTz('created_at');
 
@@ -79,8 +79,8 @@ return new class extends Migration
             $table->foreignId('creator_user_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('media_asset_id')->constrained('media_assets')->restrictOnDelete();
             $table->text('caption')->nullable();
-            $table->text('access_mode')->default('public_free');
-            $table->text('state')->default('published')->index();
+            $table->string('access_mode', 191)->default('public_free');
+            $table->string('state', 191)->default('published')->index();
             $table->unsignedInteger('views_count')->default(0);
             $table->timestampTz('published_at_utc');
             $table->timestampTz('expires_at_utc')->index();
@@ -113,12 +113,12 @@ return new class extends Migration
             $table->char('public_id', 26)->unique();
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('creator_user_id')->constrained('users')->restrictOnDelete();
-            $table->text('grant_type'); // subscription | ppv_post | locked_message
-            $table->text('scope_type'); // creator | post | message
+            $table->string('grant_type', 191); // subscription | ppv_post | locked_message
+            $table->string('scope_type', 191); // creator | post | message
             $table->unsignedBigInteger('scope_id');
-            $table->text('source_provider');
-            $table->text('source_transaction_ref');
-            $table->text('status')->default('active')->index();
+            $table->string('source_provider', 191);
+            $table->string('source_transaction_ref', 191);
+            $table->string('status', 191)->default('active')->index();
             $table->timestampTz('starts_at_utc');
             $table->timestampTz('expires_at_utc')->nullable()->index();
             $table->timestampTz('revoked_at_utc')->nullable();

@@ -15,12 +15,12 @@ return new class extends Migration
             $table->char('public_id', 26)->unique();
             $table->foreignId('actor_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('actor_role');
-            $table->text('action')->index();
-            $table->text('target_type');
-            $table->text('target_public_id')->nullable();
+            $table->string('action', 191)->index();
+            $table->string('target_type', 191);
+            $table->string('target_public_id', 191)->nullable();
             $table->text('reason')->nullable();
-            $table->jsonb('before_state')->nullable();
-            $table->jsonb('after_state')->nullable();
+            $table->json('before_state')->nullable();
+            $table->json('after_state')->nullable();
             $table->string('ip_address', 45)->nullable();
             $table->text('request_id')->nullable();
             $table->timestampTz('created_at')->index();
@@ -33,11 +33,11 @@ return new class extends Migration
         Schema::create('idempotency_keys', function (Blueprint $table) {
             $table->id();
             $table->foreignId('actor_user_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->text('operation');
-            $table->text('idempotency_key');
+            $table->string('operation', 191);
+            $table->string('idempotency_key', 191);
             $table->char('request_hash', 64);
             $table->unsignedSmallInteger('response_status')->nullable();
-            $table->jsonb('response_body')->nullable();
+            $table->json('response_body')->nullable();
             $table->timestampTz('locked_until')->nullable();
             $table->timestampTz('expires_at')->index();
             $table->timestampsTz();
@@ -49,14 +49,14 @@ return new class extends Migration
         Schema::create('outbox_events', function (Blueprint $table) {
             $table->id();
             $table->char('event_id', 26)->unique();
-            $table->text('event_type')->index();
+            $table->string('event_type', 191)->index();
             $table->unsignedSmallInteger('schema_version')->default(1);
             $table->text('aggregate_type');
             $table->text('aggregate_public_id');
             $table->text('actor_public_id')->nullable();
-            $table->text('correlation_id')->index();
-            $table->jsonb('payload');
-            $table->text('status')->default('pending')->index();
+            $table->string('correlation_id', 191)->index();
+            $table->json('payload');
+            $table->string('status', 191)->default('pending')->index();
             $table->unsignedSmallInteger('attempts')->default(0);
             $table->timestampTz('available_at')->index();
             $table->timestampTz('published_at')->nullable();

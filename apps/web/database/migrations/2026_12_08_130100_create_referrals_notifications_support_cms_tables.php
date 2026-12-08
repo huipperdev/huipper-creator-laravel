@@ -49,7 +49,7 @@ return new class extends Migration
             $table->timestampTz('attributed_at_utc')->useCurrent();
             $table->timestampTz('expires_at_utc');
             $table->string('status', 24)->default('attributed');
-            $table->jsonb('fraud_flags')->default(DB::raw("'[]'::jsonb"));
+            $table->json('fraud_flags')->nullable();
             $table->timestampsTz();
 
             $table->index(['referrer_user_id', 'status'], 'referral_attributions_referrer_idx');
@@ -98,7 +98,7 @@ return new class extends Migration
             $table->string('title', 160);
             $table->text('body');
             $table->string('action_url', 255)->nullable();
-            $table->jsonb('payload')->default(DB::raw("'{}'::jsonb"));
+            $table->json('payload')->nullable();
             $table->timestampTz('read_at_utc')->nullable();
             $table->timestampTz('created_at')->useCurrent();
 

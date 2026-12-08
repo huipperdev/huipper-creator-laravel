@@ -12,6 +12,7 @@ use App\Domains\Ledger\Models\Dispute;
 use App\Domains\Ledger\Models\Refund;
 use App\Domains\Ledger\Services\LedgerService;
 use App\Domains\Messaging\Models\Message;
+use App\Domains\Operations\Services\PluginRuntimeRegistry;
 use App\Domains\Referral\Services\ReferralProgramService;
 use App\Domains\Subscription\Models\Entitlement;
 use App\Domains\Subscription\Models\Subscription;
@@ -79,6 +80,9 @@ final readonly class CommerceCheckoutAndBillingService
         }
 
         $provider = (string) ($input['provider'] ?? 'stripe_connect');
+        if ($provider === 'stripe_connect' && ! app(PluginRuntimeRegistry::class)->isEnabled('stripe-connect-pro')) {
+            throw new RuntimeException('PROVIDER_UNAVAILABLE: Stripe Connect plugin is currently disabled by administrator.');
+        }
         $gateway = PaymentGateway::query()->where('code', $provider)->first();
         if ($gateway === null || ! $gateway->enabled) {
             // PRD ADM-03 & INT-11: Disabling a gateway blocks new checkouts cleanly

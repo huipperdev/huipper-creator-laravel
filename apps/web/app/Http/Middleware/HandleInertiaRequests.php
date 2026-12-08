@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Domains\Configuration\Services\BrandingService;
+use App\Domains\Operations\Services\PluginRuntimeRegistry;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -26,6 +27,8 @@ class HandleInertiaRequests extends Middleware
     {
         /** @var BrandingService $brandingService */
         $brandingService = app(BrandingService::class);
+        /** @var PluginRuntimeRegistry $pluginRegistry */
+        $pluginRegistry = app(PluginRuntimeRegistry::class);
         $brand = $brandingService->activeConfiguration();
         $user = $request->user();
 
@@ -33,6 +36,8 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'requestId' => ApiResponse::requestId($request),
             'branding' => $brand->toPublicBrandingArray(),
+            'activeTheme' => $pluginRegistry->activeTheme(),
+            'enabledPlugins' => $pluginRegistry->enabledSlugs(),
             'auth' => [
                 'user' => ($user !== null && $user->isOperational()) ? $user->toSessionPayload() : null,
             ],

@@ -5,6 +5,7 @@ namespace App\Domains\Realtime\Services;
 use App\Domains\Creator\Models\CreatorProfile;
 use App\Domains\Engagement\Models\NotificationRecord;
 use App\Domains\Messaging\Models\Conversation;
+use App\Domains\Operations\Services\PluginRuntimeRegistry;
 use App\Domains\Realtime\Events\RealtimeSessionBroadcast;
 use App\Domains\Realtime\Models\CallSession;
 use App\Domains\Realtime\Models\LiveSession;
@@ -62,6 +63,10 @@ final readonly class AgoraRtcService
      */
     public function startLiveSession(User $creator, string $title, string $accessMode = 'public'): array
     {
+        if (! app(PluginRuntimeRegistry::class)->isEnabled('agora-live-hd')) {
+            throw new AuthorizationException('Agora Live & Calls plugin is currently disabled by administrator.');
+        }
+
         if (! $creator->isApprovedCreator() || $creator->isRestrictedFor('live')) {
             throw new AuthorizationException('Only approved, unrestricted creators can start a live stream.');
         }
@@ -309,6 +314,10 @@ final readonly class AgoraRtcService
      */
     public function initiateCall(User $caller, Conversation $conversation, string $callType = 'audio'): array
     {
+        if (! app(PluginRuntimeRegistry::class)->isEnabled('agora-live-hd')) {
+            throw new AuthorizationException('Agora Live & Calls plugin is currently disabled by administrator.');
+        }
+
         if (! $conversation->involves($caller) || $conversation->is_locked_by_moderation) {
             throw new AuthorizationException('You cannot start a call in this conversation.');
         }

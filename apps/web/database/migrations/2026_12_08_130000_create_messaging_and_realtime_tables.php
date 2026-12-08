@@ -162,9 +162,11 @@ return new class extends Migration
         });
         DB::statement("ALTER TABLE call_sessions ADD CONSTRAINT call_sessions_type_chk CHECK (call_type IN ('audio', 'video'))");
         DB::statement("ALTER TABLE call_sessions ADD CONSTRAINT call_sessions_status_chk CHECK (status IN ('ringing', 'active', 'declined', 'missed', 'ended', 'terminated'))");
-        // Prevent duplicate simultaneous ringing/active calls for the same caller or callee
-        DB::statement("CREATE UNIQUE INDEX call_sessions_one_active_caller_uidx ON call_sessions (caller_user_id) WHERE status IN ('ringing', 'active')");
-        DB::statement("CREATE UNIQUE INDEX call_sessions_one_active_callee_uidx ON call_sessions (callee_user_id) WHERE status IN ('ringing', 'active')");
+        // Prevent duplicate simultaneous ringing/active calls for the same caller or callee (PostgreSQL partial unique index; enforced atomically via lockForUpdate on MySQL)
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("CREATE UNIQUE INDEX call_sessions_one_active_caller_uidx ON call_sessions (caller_user_id) WHERE status IN ('ringing', 'active')");
+            DB::statement("CREATE UNIQUE INDEX call_sessions_one_active_callee_uidx ON call_sessions (callee_user_id) WHERE status IN ('ringing', 'active')");
+        }
 
         // 9. Call Participants
         Schema::create('call_participants', function (Blueprint $table): void {
@@ -190,7 +192,9 @@ return new class extends Migration
         Schema::dropIfExists('messages');
         Schema::dropIfExists('conversations');
 
-        DB::statement('ALTER TABLE creator_profiles DROP CONSTRAINT IF EXISTS creator_profiles_calls_access_mode_chk');
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE creator_profiles DROP CONSTRAINT IF EXISTS creator_profiles_calls_access_mode_chk');
+        }
         Schema::table('creator_profiles', function (Blueprint $table): void {
             $table->dropColumn([
                 'allow_free_fan_messages',

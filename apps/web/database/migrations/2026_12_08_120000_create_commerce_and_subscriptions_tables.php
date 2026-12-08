@@ -13,13 +13,13 @@ return new class extends Migration
         Schema::create('payment_gateways', function (Blueprint $table) {
             $table->id();
             $table->char('public_id', 26)->unique();
-            $table->text('code')->unique(); // stripe_connect | apple_app_store | google_play | sandbox_web
+            $table->string('code', 191)->unique(); // stripe_connect | apple_app_store | google_play | sandbox_web
             $table->text('display_name');
             $table->text('channel'); // web | ios | android
-            $table->text('mode')->default('sandbox'); // sandbox | live
+            $table->string('mode', 191)->default('sandbox'); // sandbox | live
             $table->boolean('enabled')->default(true)->index();
             $table->boolean('webhook_ready')->default(true);
-            $table->jsonb('supported_currencies');
+            $table->json('supported_currencies');
             $table->text('credentials_encrypted')->nullable();
             $table->timestampTz('last_tested_at_utc')->nullable();
             $table->text('last_test_status')->nullable();
@@ -47,11 +47,11 @@ return new class extends Migration
             $table->foreignId('subscription_plan_id')->constrained('subscription_plans')->restrictOnDelete();
             $table->foreignId('creator_user_id')->constrained('users')->restrictOnDelete();
             $table->unsignedInteger('version');
-            $table->text('interval'); // weekly | monthly
+            $table->string('interval', 191); // weekly | monthly
             $table->unsignedBigInteger('price_minor');
             $table->char('currency', 3)->default('USD');
             $table->text('benefit_description');
-            $table->text('status')->default('active')->index(); // active | superseded | archived
+            $table->string('status', 191)->default('active')->index(); // active | superseded | archived
             $table->timestampTz('effective_from_utc');
             $table->timestampsTz();
 
@@ -70,13 +70,13 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->foreignId('creator_user_id')->constrained('users')->restrictOnDelete();
-            $table->text('store'); // apple_app_store | google_play
-            $table->text('product_type'); // subscription_weekly | subscription_monthly | ppv_post | locked_message | paid_send
+            $table->string('store', 191); // apple_app_store | google_play
+            $table->string('product_type', 191); // subscription_weekly | subscription_monthly | ppv_post | locked_message | paid_send
             $table->unsignedBigInteger('product_ref_id'); // subscription_plan_version_id or post_id
-            $table->text('external_product_id');
+            $table->string('external_product_id', 191);
             $table->unsignedBigInteger('storefront_price_minor');
             $table->char('storefront_currency', 3)->default('USD');
-            $table->text('readiness_state')->default('pending')->index(); // inactive | pending | ready | error
+            $table->string('readiness_state', 191)->default('pending')->index(); // inactive | pending | ready | error
             $table->text('last_error')->nullable();
             $table->timestampTz('synced_at_utc')->nullable();
             $table->timestampsTz();
@@ -97,10 +97,10 @@ return new class extends Migration
             $table->char('public_id', 26)->unique();
             $table->foreignId('buyer_user_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('creator_user_id')->constrained('users')->restrictOnDelete();
-            $table->text('product_type'); // subscription | ppv_post | locked_message | paid_send
+            $table->string('product_type', 191); // subscription | ppv_post | locked_message | paid_send
             $table->unsignedBigInteger('product_ref_id');
             $table->foreignId('plan_version_id')->nullable()->constrained('subscription_plan_versions')->nullOnDelete();
-            $table->text('provider'); // stripe_connect | apple_app_store | google_play | sandbox_web
+            $table->string('provider', 191); // stripe_connect | apple_app_store | google_play | sandbox_web
             $table->char('currency', 3)->default('USD');
             $table->unsignedBigInteger('gross_amount_minor');
             $table->unsignedBigInteger('tax_minor')->default(0);
@@ -121,12 +121,12 @@ return new class extends Migration
             $table->foreignId('quote_id')->nullable()->constrained('quotes')->nullOnDelete();
             $table->foreignId('buyer_user_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('creator_user_id')->constrained('users')->restrictOnDelete();
-            $table->text('product_type'); // subscription | ppv_post | locked_message | paid_send
+            $table->string('product_type', 191); // subscription | ppv_post | locked_message | paid_send
             $table->unsignedBigInteger('product_ref_id');
             $table->text('channel'); // web | ios | android
-            $table->text('provider');
-            $table->text('environment')->default('sandbox');
-            $table->text('provider_transaction_id')->nullable();
+            $table->string('provider', 191);
+            $table->string('environment', 191)->default('sandbox');
+            $table->string('provider_transaction_id', 191)->nullable();
             $table->char('currency', 3)->default('USD');
             $table->unsignedBigInteger('gross_amount_minor');
             $table->unsignedBigInteger('tax_minor')->default(0);
@@ -135,7 +135,7 @@ return new class extends Migration
             $table->unsignedBigInteger('creator_net_minor')->default(0);
             $table->unsignedInteger('commission_bps_snapshot')->default(2000);
             $table->unsignedBigInteger('refunded_amount_minor')->default(0);
-            $table->text('status')->default('created')->index();
+            $table->string('status', 191)->default('created')->index();
             $table->timestampTz('paid_at_utc')->nullable();
             $table->timestampTz('settled_at_utc')->nullable()->index();
             $table->timestampTz('settlement_available_at_utc')->nullable()->index();
@@ -156,9 +156,9 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->foreignId('order_id')->constrained('orders')->restrictOnDelete();
-            $table->text('provider');
+            $table->string('provider', 191);
             $table->text('provider_reference')->nullable();
-            $table->text('status')->default('initiated');
+            $table->string('status', 191)->default('initiated');
             $table->text('failure_code')->nullable();
             $table->text('failure_message')->nullable();
             $table->timestampsTz();
@@ -174,11 +174,11 @@ return new class extends Migration
             $table->foreignId('creator_user_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('plan_version_id')->constrained('subscription_plan_versions')->restrictOnDelete();
             $table->text('channel'); // web | ios | android
-            $table->text('provider');
-            $table->text('environment')->default('sandbox');
-            $table->text('provider_subscription_id');
+            $table->string('provider', 191);
+            $table->string('environment', 191)->default('sandbox');
+            $table->string('provider_subscription_id', 191);
             $table->text('provider_native_status')->nullable();
-            $table->text('status')->default('pending')->index();
+            $table->string('status', 191)->default('pending')->index();
             $table->timestampTz('current_period_start_utc');
             $table->timestampTz('current_period_end_utc');
             $table->timestampTz('paid_through_at_utc')->index();
@@ -200,12 +200,12 @@ return new class extends Migration
         // PRD Section 13 & 28: Deduplicated Provider Webhook Events
         Schema::create('provider_webhook_events', function (Blueprint $table) {
             $table->id();
-            $table->text('provider');
-            $table->text('environment')->default('sandbox');
-            $table->text('provider_event_id');
+            $table->string('provider', 191);
+            $table->string('environment', 191)->default('sandbox');
+            $table->string('provider_event_id', 191);
             $table->text('event_type');
-            $table->jsonb('payload');
-            $table->text('processing_status')->default('received'); // received | processed | failed
+            $table->json('payload');
+            $table->string('processing_status', 191)->default('received'); // received | processed | failed
             $table->timestampTz('received_at_utc');
             $table->timestampTz('processed_at_utc')->nullable();
 

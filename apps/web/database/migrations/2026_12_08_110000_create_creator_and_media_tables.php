@@ -14,7 +14,7 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->text('name');
-            $table->text('slug')->unique();
+            $table->string('slug', 191)->unique();
             $table->text('description')->nullable();
             $table->unsignedInteger('sort_order')->default(0)->index();
             $table->boolean('is_active')->default(true)->index();
@@ -33,7 +33,7 @@ return new class extends Migration
             $table->unsignedBigInteger('received_byte_size')->default(0);
             $table->char('expected_sha256', 64)->nullable();
             $table->text('temp_storage_path');
-            $table->text('state')->default('initiated')->index();
+            $table->string('state', 191)->default('initiated')->index();
             $table->text('failure_reason')->nullable();
             $table->timestampTz('expires_at_utc')->index();
             $table->timestampTz('completed_at_utc')->nullable();
@@ -67,8 +67,8 @@ return new class extends Migration
             $table->text('captions_vtt_path')->nullable();
             $table->text('alt_text')->nullable();
             $table->boolean('exif_stripped')->default(false);
-            $table->text('processing_state')->default('quarantine')->index();
-            $table->text('moderation_state')->default('approved')->index();
+            $table->string('processing_state', 191)->default('quarantine')->index();
+            $table->string('moderation_state', 191)->default('approved')->index();
             $table->text('failure_reason')->nullable();
             $table->timestampsTz();
 
@@ -92,17 +92,17 @@ return new class extends Migration
             $table->text('bio')->nullable();
             $table->foreignId('avatar_media_id')->nullable()->constrained('media_assets')->nullOnDelete();
             $table->foreignId('cover_media_id')->nullable()->constrained('media_assets')->nullOnDelete();
-            $table->jsonb('crop_focal_metadata')->nullable();
-            $table->jsonb('external_links')->nullable();
+            $table->json('crop_focal_metadata')->nullable();
+            $table->json('external_links')->nullable();
             $table->text('country_code')->nullable();
             $table->text('location_label')->nullable();
             $table->boolean('location_visible')->default(false);
-            $table->text('profile_mode')->default('free')->index();
-            $table->text('message_policy')->default('free_eligible');
-            $table->text('call_policy')->default('off');
+            $table->string('profile_mode', 191)->default('free')->index();
+            $table->string('message_policy', 191)->default('free_eligible');
+            $table->string('call_policy', 191)->default('off');
             $table->boolean('is_verified_badge')->default(false);
             $table->text('verification_badge_note')->nullable();
-            $table->text('payout_onboarding_status')->default('not_started');
+            $table->string('payout_onboarding_status', 191)->default('not_started');
             $table->boolean('is_featured')->default(false)->index();
             $table->unsignedInteger('followers_count')->default(0);
             $table->unsignedInteger('posts_count')->default(0);
@@ -122,7 +122,7 @@ return new class extends Migration
 
         Schema::create('creator_username_redirects', function (Blueprint $table) {
             $table->id();
-            $table->text('old_username_normalized')->unique();
+            $table->string('old_username_normalized', 191)->unique();
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
             $table->timestampTz('created_at');
 
@@ -139,7 +139,7 @@ return new class extends Migration
             $table->text('bio');
             $table->char('country_code', 2);
             $table->foreignId('verification_evidence_media_id')->nullable()->constrained('media_assets')->nullOnDelete();
-            $table->text('status')->default('submitted')->index();
+            $table->string('status', 191)->default('submitted')->index();
             $table->text('latest_reviewer_feedback')->nullable();
             $table->foreignId('reviewed_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestampTz('submitted_at_utc');

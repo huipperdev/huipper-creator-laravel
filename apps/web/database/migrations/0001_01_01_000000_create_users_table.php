@@ -14,9 +14,9 @@ return new class extends Migration
             $table->char('public_id', 26)->unique();
             $table->text('display_name');
             $table->text('username');
-            $table->text('username_normalized')->unique();
+            $table->string('username_normalized', 191)->unique();
             $table->text('email');
-            $table->text('email_normalized')->unique();
+            $table->string('email_normalized', 191)->unique();
             $table->timestampTz('email_verified_at')->nullable();
             $table->text('pending_email')->nullable();
             $table->text('pending_email_token_hash')->nullable();
@@ -24,19 +24,19 @@ return new class extends Migration
             $table->text('password');
 
             // PRD Section 02: primary product role is fan or creator; admin is separately provisioned
-            $table->text('primary_role')->default('fan');
+            $table->string('primary_role', 191)->default('fan');
             $table->boolean('is_staff_admin')->default(false)->index();
             $table->boolean('is_owner_admin')->default(false);
 
             // PRD Section 02: state model
-            $table->text('account_state')->default('unverified')->index();
-            $table->text('creator_review_state')->default('not_applied')->index();
+            $table->string('account_state', 191)->default('unverified')->index();
+            $table->string('creator_review_state', 191)->default('not_applied')->index();
 
             // Preferences & privacy
-            $table->text('theme_preference')->default('system');
-            $table->text('locale')->default('en');
+            $table->string('theme_preference', 191)->default('system');
+            $table->string('locale', 191)->default('en');
             $table->boolean('presence_visible')->default(true);
-            $table->jsonb('notification_preferences')->nullable();
+            $table->json('notification_preferences')->nullable();
 
             // PRD AUTH-04: MFA & step-up authentication
             $table->boolean('mfa_enabled')->default(false);

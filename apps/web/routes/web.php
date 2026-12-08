@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\Admin\AdminContentModerationController;
 use App\Http\Controllers\Web\Admin\AdminFinanceController;
 use App\Http\Controllers\Web\Admin\AdminMobileAppController;
 use App\Http\Controllers\Web\Admin\AdminOperationsController;
+use App\Http\Controllers\Web\Admin\AdminPluginAndThemeController;
 use App\Http\Controllers\Web\CommerceWebController;
 use App\Http\Controllers\Web\CommunicationWebController;
 use App\Http\Controllers\Web\PublicPageController;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Route;
 
 // Public SEO & Trust Surfaces (Inertia SSR enabled)
 Route::get('/', [PublicPageController::class, 'home'])->name('home');
+Route::get('/sitemap.xml', [PublicPageController::class, 'sitemap'])->name('sitemap');
 Route::get('/discover', [PublicPageController::class, 'discover'])->name('discover');
 Route::get('/c/{username}', [PublicPageController::class, 'creatorProfile'])->name('creator.profile');
 Route::get('/posts/{postPublicId}', [PublicPageController::class, 'showPost'])->name('posts.show');
@@ -139,6 +141,18 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::get('/support-cms', [AdminCommunicationAndGrowthController::class, 'supportAndCms'])->name('support_cms.index');
         Route::post('/support-cms/tickets/{ticket:public_id}', [AdminCommunicationAndGrowthController::class, 'updateTicket'])->name('support_cms.tickets.update');
         Route::post('/support-cms/cms', [AdminCommunicationAndGrowthController::class, 'publishCmsPage'])->name('support_cms.cms.publish');
+
+        // Plugin Manager & Theme Manager
+        Route::get('/plugins', [AdminPluginAndThemeController::class, 'plugins'])->name('plugins.index');
+        Route::post('/plugins', [AdminPluginAndThemeController::class, 'installPlugin'])->name('plugins.install');
+        Route::post('/plugins/{plugin:public_id}/toggle', [AdminPluginAndThemeController::class, 'togglePlugin'])->name('plugins.toggle');
+        Route::post('/plugins/{plugin:public_id}/settings', [AdminPluginAndThemeController::class, 'updatePluginSettings'])->name('plugins.settings');
+        Route::delete('/plugins/{plugin:public_id}', [AdminPluginAndThemeController::class, 'uninstallPlugin'])->name('plugins.uninstall');
+
+        Route::get('/themes', [AdminPluginAndThemeController::class, 'themes'])->name('themes.index');
+        Route::post('/themes', [AdminPluginAndThemeController::class, 'createTheme'])->name('themes.create');
+        Route::post('/themes/{theme:public_id}/activate', [AdminPluginAndThemeController::class, 'activateTheme'])->name('themes.activate');
+        Route::delete('/themes/{theme:public_id}', [AdminPluginAndThemeController::class, 'deleteTheme'])->name('themes.delete');
     });
 
     // Top-level Dedicated Mobile App Admin Module (requires 'integrations' capability — PRD Section 24)

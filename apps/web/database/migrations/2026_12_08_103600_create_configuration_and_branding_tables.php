@@ -14,7 +14,7 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->unsignedInteger('version')->unique();
-            $table->text('status')->index();
+            $table->string('status', 191)->index();
             $table->text('app_name');
             $table->text('default_page_title');
             $table->text('meta_description');
@@ -27,9 +27,9 @@ return new class extends Migration
             $table->text('support_email');
             $table->text('support_url');
             $table->text('footer_text');
-            $table->jsonb('light_tokens');
-            $table->jsonb('dark_tokens');
-            $table->jsonb('contrast_report');
+            $table->json('light_tokens');
+            $table->json('dark_tokens');
+            $table->json('contrast_report');
             $table->foreignId('created_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('published_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestampTz('published_at')->nullable();
@@ -48,12 +48,12 @@ return new class extends Migration
         // PRD ADM-01..04: schema-validated runtime settings & version history
         Schema::create('platform_settings', function (Blueprint $table) {
             $table->id();
-            $table->text('setting_key')->unique();
-            $table->text('group_name')->index();
-            $table->jsonb('setting_value');
+            $table->string('setting_key', 191)->unique();
+            $table->string('group_name', 191)->index();
+            $table->json('setting_value');
             $table->unsignedInteger('revision')->default(1);
             $table->boolean('is_public_safe')->default(false);
-            $table->text('apply_timing')->default('immediate');
+            $table->string('apply_timing', 191)->default('immediate');
             $table->foreignId('updated_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestampsTz();
 
@@ -64,8 +64,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('platform_setting_id')->constrained('platform_settings')->restrictOnDelete();
             $table->unsignedInteger('revision');
-            $table->jsonb('previous_value')->nullable();
-            $table->jsonb('new_value');
+            $table->json('previous_value')->nullable();
+            $table->json('new_value');
             $table->text('reason')->nullable();
             $table->foreignId('changed_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestampTz('created_at');
@@ -79,9 +79,9 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->text('name');
-            $table->text('environment')->index();
-            $table->text('client_key')->unique();
-            $table->text('previous_client_key')->nullable()->index();
+            $table->string('environment', 191)->index();
+            $table->string('client_key', 191)->unique();
+            $table->string('previous_client_key', 191)->nullable()->index();
             $table->timestampTz('previous_key_grace_until')->nullable();
             $table->text('website_origin');
             $table->text('api_base_url');
@@ -94,12 +94,12 @@ return new class extends Migration
             $table->unsignedInteger('recommended_android_build')->default(1);
             $table->unsignedInteger('min_ios_build')->default(1);
             $table->unsignedInteger('recommended_ios_build')->default(1);
-            $table->text('android_package_id')->default('com.huipper.creator_platform');
-            $table->text('ios_bundle_id')->default('com.huipper.creatorPlatform');
+            $table->string('android_package_id', 191)->default('com.huipper.creator_platform');
+            $table->string('ios_bundle_id', 191)->default('com.huipper.creatorPlatform');
             $table->text('android_store_url')->nullable();
             $table->text('ios_store_url')->nullable();
-            $table->jsonb('feature_flags');
-            $table->text('status')->default('active')->index();
+            $table->json('feature_flags');
+            $table->string('status', 191)->default('active')->index();
             $table->foreignId('created_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestampTz('revoked_at')->nullable();
             $table->timestampsTz();

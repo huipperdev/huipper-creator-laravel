@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('staff_permissions', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
-            $table->text('capability');
+            $table->string('capability', 191);
             $table->foreignId('granted_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('reason');
             $table->timestampTz('created_at');
@@ -31,7 +31,7 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
-            $table->text('scope');
+            $table->string('scope', 191);
             $table->text('reason');
             $table->foreignId('imposed_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestampTz('expires_at')->nullable();
@@ -53,7 +53,7 @@ return new class extends Migration
         Schema::create('user_consents', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
-            $table->text('consent_type');
+            $table->string('consent_type', 191);
             $table->text('policy_version');
             $table->boolean('accepted');
             $table->text('ip_hash')->nullable();
@@ -123,9 +123,9 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
-            $table->text('status')->default('scheduled');
+            $table->string('status', 191)->default('scheduled');
             $table->text('reason')->nullable();
-            $table->jsonb('obligations_snapshot')->nullable();
+            $table->json('obligations_snapshot')->nullable();
             $table->timestampTz('scheduled_purge_at');
             $table->timestampTz('processed_at')->nullable();
             $table->timestampsTz();

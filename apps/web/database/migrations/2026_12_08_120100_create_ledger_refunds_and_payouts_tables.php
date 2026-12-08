@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('ledger_accounts', function (Blueprint $table) {
             $table->id();
             $table->char('public_id', 26)->unique();
-            $table->text('account_code'); // provider_clearing | provider_fee_expense | tax_payable | platform_revenue | creator_pending_liability | creator_available_liability | creator_reserve_liability | payout_reserved_liability | payout_clearing | refund_contra_revenue
+            $table->string('account_code', 191); // provider_clearing | provider_fee_expense | tax_payable | platform_revenue | creator_pending_liability | creator_available_liability | creator_reserve_liability | payout_reserved_liability | payout_clearing | refund_contra_revenue
             $table->text('account_type'); // asset | liability | revenue | expense
             $table->foreignId('owner_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->char('currency', 3)->default('USD');
@@ -34,9 +34,9 @@ return new class extends Migration
             $table->char('public_id', 26)->unique();
             $table->char('currency', 3)->default('USD');
             $table->text('entry_type'); // payment_capture | settlement_release | refund | dispute_hold | dispute_won | dispute_lost | payout_reserve | payout_paid | payout_release | manual_adjustment
-            $table->text('reference_type');
+            $table->string('reference_type', 191);
             $table->unsignedBigInteger('reference_id');
-            $table->text('correlation_id')->index();
+            $table->string('correlation_id', 191)->index();
             $table->text('description');
             $table->foreignId('reverses_entry_id')->nullable()->constrained('journal_entries')->restrictOnDelete();
             $table->foreignId('actor_user_id')->nullable()->constrained('users')->nullOnDelete();
@@ -68,11 +68,11 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->foreignId('order_id')->constrained('orders')->restrictOnDelete();
-            $table->text('provider');
+            $table->string('provider', 191);
             $table->text('provider_refund_id')->nullable();
             $table->unsignedBigInteger('amount_minor');
             $table->char('currency', 3)->default('USD');
-            $table->text('status')->default('pending')->index(); // pending | confirmed | failed
+            $table->string('status', 191)->default('pending')->index(); // pending | confirmed | failed
             $table->text('reason');
             $table->boolean('revokes_entitlement')->default(true);
             $table->foreignId('initiated_by_user_id')->nullable()->constrained('users')->nullOnDelete();
@@ -92,11 +92,11 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->foreignId('order_id')->constrained('orders')->restrictOnDelete();
-            $table->text('provider');
-            $table->text('provider_dispute_id');
+            $table->string('provider', 191);
+            $table->string('provider_dispute_id', 191);
             $table->unsignedBigInteger('amount_minor');
             $table->char('currency', 3)->default('USD');
-            $table->text('status')->default('open')->index(); // open | won | lost
+            $table->string('status', 191)->default('open')->index(); // open | won | lost
             $table->text('reason_code');
             $table->timestampTz('evidence_due_at_utc')->nullable();
             $table->timestampTz('resolved_at_utc')->nullable();
@@ -115,12 +115,12 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->foreignId('creator_user_id')->constrained('users')->restrictOnDelete();
-            $table->text('provider'); // stripe_connect | bank_transfer
+            $table->string('provider', 191); // stripe_connect | bank_transfer
             $table->text('provider_account_ref');
-            $table->text('masked_label'); // e.g. "Bank •••• 4242"
+            $table->text('masked_label'); // e.g. "Bank Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢Ã¢â‚¬Â¢ 4242"
             $table->char('country_code', 2)->default('US');
             $table->char('currency', 3)->default('USD');
-            $table->text('verification_status')->default('verified'); // pending | verified | restricted
+            $table->string('verification_status', 191)->default('verified'); // pending | verified | restricted
             $table->timestampTz('cooling_until_utc')->nullable();
             $table->boolean('is_default')->default(true);
             $table->timestampsTz();
@@ -135,8 +135,8 @@ return new class extends Migration
             $table->foreignId('payout_destination_id')->constrained('payout_destinations')->restrictOnDelete();
             $table->unsignedBigInteger('amount_minor');
             $table->char('currency', 3)->default('USD');
-            $table->text('status')->default('reserved')->index(); // reserved | approved | processing | paid | failed | rejected | reversed
-            $table->text('provider_transfer_id')->nullable()->unique();
+            $table->string('status', 191)->default('reserved')->index(); // reserved | approved | processing | paid | failed | rejected | reversed
+            $table->string('provider_transfer_id', 191)->nullable()->unique();
             $table->foreignId('reviewed_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('review_reason')->nullable();
             $table->text('failure_reason')->nullable();

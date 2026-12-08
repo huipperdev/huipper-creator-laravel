@@ -10,6 +10,7 @@ use App\Domains\Creator\Models\Category;
 use App\Domains\Engagement\Models\CmsPage;
 use App\Domains\Engagement\Services\NotificationAndSupportService;
 use App\Domains\Identity\Services\IdentityLifecycleService;
+use App\Domains\Operations\Services\PluginRuntimeRegistry;
 use App\Domains\Social\Models\Comment;
 use App\Domains\Social\Services\SocialGraphService;
 use App\Domains\Subscription\Services\ContentEntitlementService;
@@ -221,5 +222,33 @@ class PublicPageController extends Controller
                 'summary' => $cmsPage->body_markdown,
             ],
         ]);
+    }
+
+    public function sitemap(): \Illuminate\Http\Response
+    {
+        if (! app(PluginRuntimeRegistry::class)->isEnabled('seo-sitemap-pro')) {
+            abort(404, 'SEO Sitemap plugin is disabled.');
+        }
+
+        $baseUrl = rtrim((string) config('app.url', 'http://127.0.0.1:8000'), '/');
+        $urls = ["{$baseUrl}/", "{$baseUrl}/discover", "{$baseUrl}/terms", "{$baseUrl}/privacy"];
+
+        $creators = User::query()
+            ->where('creator_review_state', 'approved')
+            ->where('account_state', 'active')
+            ->limit(200)
+            ->pluck('username');
+
+        foreach ($creators as $username) {
+            $urls[] = "{$baseUrl}/c/{$username}";
+        }
+
+        $xmlLines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
+        foreach ($urls as $u) {
+            $xmlLines[] = '  <url><loc>'.e($u).'</loc></url>';
+        }
+        $xmlLines[] = '</urlset>';
+
+        return response(implode("\n", $xmlLines), 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
     }
 }

@@ -51,7 +51,7 @@ return new class extends Migration
             $table->foreignId('author_user_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('parent_comment_id')->nullable()->constrained('comments')->restrictOnDelete();
             $table->text('body');
-            $table->text('state')->default('visible')->index();
+            $table->string('state', 191)->default('visible')->index();
             $table->timestampTz('edited_at_utc')->nullable();
             $table->timestampTz('deleted_at_utc')->nullable();
             $table->foreignId('removed_by_user_id')->nullable()->constrained('users')->nullOnDelete();
@@ -72,13 +72,13 @@ return new class extends Migration
             $table->id();
             $table->char('public_id', 26)->unique();
             $table->foreignId('reporter_user_id')->constrained('users')->restrictOnDelete();
-            $table->text('target_type'); // creator_profile | post | story | comment
-            $table->text('target_public_id');
+            $table->string('target_type', 191); // creator_profile | post | story | comment
+            $table->string('target_public_id', 191);
             $table->unsignedInteger('target_version')->default(1);
             $table->text('reason_code');
             $table->text('details')->nullable();
-            $table->text('priority')->default('normal');
-            $table->text('status')->default('open');
+            $table->string('priority', 191)->default('normal');
+            $table->string('status', 191)->default('open');
             $table->foreignId('assigned_admin_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('resolution_outcome')->nullable();
             $table->text('resolution_reason')->nullable();
@@ -103,11 +103,11 @@ return new class extends Migration
             $table->char('public_id', 26)->unique();
             $table->foreignId('report_id')->nullable()->constrained('reports')->nullOnDelete();
             $table->foreignId('actor_user_id')->constrained('users')->restrictOnDelete();
-            $table->text('target_type');
-            $table->text('target_public_id');
+            $table->string('target_type', 191);
+            $table->string('target_public_id', 191);
             $table->text('action_taken'); // approve | quarantine | remove | restore | restrict_user | dismiss
             $table->text('reason');
-            $table->jsonb('evidence_snapshot')->nullable();
+            $table->json('evidence_snapshot')->nullable();
             $table->timestampTz('created_at');
 
             $table->index(['target_type', 'target_public_id']);
@@ -121,7 +121,7 @@ return new class extends Migration
             $table->foreignId('moderation_action_id')->constrained('moderation_actions')->restrictOnDelete();
             $table->foreignId('appellant_user_id')->constrained('users')->restrictOnDelete();
             $table->text('appeal_statement');
-            $table->text('status')->default('pending')->index();
+            $table->string('status', 191)->default('pending')->index();
             $table->foreignId('reviewer_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('decision_reason')->nullable();
             $table->timestampTz('reviewed_at_utc')->nullable();

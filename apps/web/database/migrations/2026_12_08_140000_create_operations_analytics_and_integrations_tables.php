@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('display_name', 120);
             $table->string('environment', 24)->default('sandbox');
             $table->boolean('enabled')->default(true);
-            $table->jsonb('public_config')->default(DB::raw("'{}'::jsonb"));
+            $table->json('public_config')->nullable();
             $table->text('encrypted_secrets')->nullable();
             $table->string('secret_fingerprint', 32)->nullable();
             $table->timestampTz('last_tested_at_utc')->nullable();
@@ -36,7 +36,7 @@ return new class extends Migration
             $table->foreignId('requested_by_user_id')->constrained('users')->cascadeOnDelete();
             $table->string('export_type', 48);
             $table->string('required_capability', 32);
-            $table->jsonb('filters')->default(DB::raw("'{}'::jsonb"));
+            $table->json('filters')->nullable();
             $table->string('status', 24)->default('queued');
             $table->unsignedInteger('row_count')->default(0);
             $table->string('file_disk_path', 255)->nullable();
@@ -61,7 +61,7 @@ return new class extends Migration
             $table->boolean('duplicate_webhook_blocked')->default(false);
             $table->unsignedInteger('orders_checked')->default(0);
             $table->text('notes')->nullable();
-            $table->jsonb('metrics')->default(DB::raw("'{}'::jsonb"));
+            $table->json('metrics')->nullable();
             $table->timestampTz('executed_at_utc')->useCurrent();
             $table->timestampsTz();
         });
