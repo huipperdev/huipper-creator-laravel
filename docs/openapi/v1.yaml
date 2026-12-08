@@ -1,0 +1,203 @@
+openapi: 3.1.0
+info:
+  title: Creator Platform Mobile & Public API
+  version: 1.0.0
+  description: >
+    Versioned REST JSON contract (/api/v1) for Creator Platform Flutter Android & iOS clients.
+    All external identifiers use nonsequential ULIDs (`public_id`). All monetary amounts use integer minor units with ISO-4217 currency.
+servers:
+  - url: http://127.0.0.1:8000/api/v1
+    description: Local Development
+  - url: https://staging.creatorplatform.example/api/v1
+    description: Staging
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Per-device revocable Laravel Sanctum personal access token
+    mobileClientKey:
+      type: apiKey
+      in: header
+      name: X-Mobile-Client-Key
+      description: Public application identifier (non-secret; used for bootstrap config routing & telemetry)
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+  schemas:
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id, retryable]
+          properties:
+            code:
+              type: string
+              examples: [INVALID_INPUT, UNAUTHENTICATED, FORBIDDEN, UNAVAILABLE, ENTITLEMENT_REQUIRED, STALE_REVISION, RATE_LIMITED, PAYMENT_PENDING, PROVIDER_UNAVAILABLE]
+            message:
+              type: string
+            fields:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+            request_id:
+              type: string
+            retryable:
+              type: boolean
+    Money:
+      type: object
+      required: [amount_minor, currency, formatted]
+      properties:
+        amount_minor:
+          type: integer
+          examples: [1000]
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          examples: [USD]
+        formatted:
+          type: string
+          examples: ["$10.00"]
+    SemanticTokenSet:
+      type: object
+      required: [primary, on_primary, primary_hover, primary_pressed, primary_subtle, focus, link, surface, surface_elevated, text_primary, text_muted, border, success, warning, error]
+      properties:
+        primary: { type: string }
+        on_primary: { type: string }
+        primary_hover: { type: string }
+        primary_pressed: { type: string }
+        primary_subtle: { type: string }
+        focus: { type: string }
+        link: { type: string }
+        surface: { type: string }
+        surface_elevated: { type: string }
+        text_primary: { type: string }
+        text_muted: { type: string }
+        border: { type: string }
+        success: { type: string }
+        warning: { type: string }
+        error: { type: string }
+    BootstrapPayload:
+      type: object
+      required: [schema_version, config_version, api_version, environment, branding, legal_urls, capabilities, upload_limits, app_versions]
+      properties:
+        schema_version: { type: integer }
+        config_version: { type: integer }
+        api_version: { type: string }
+        environment: { type: string }
+        branding:
+          type: object
+          required: [app_name, primary_hex, light_tokens, dark_tokens, support_email, footer_text]
+          properties:
+            app_name: { type: string }
+            primary_hex: { type: string }
+            logo_light_url: { type: [string, "null"] }
+            logo_dark_url: { type: [string, "null"] }
+            square_mark_url: { type: [string, "null"] }
+            support_email: { type: string }
+            footer_text: { type: string }
+            light_tokens: { $ref: "#/components/schemas/SemanticTokenSet" }
+            dark_tokens: { $ref: "#/components/schemas/SemanticTokenSet" }
+        legal_urls:
+          type: object
+          properties:
+            terms_url: { type: string }
+            privacy_url: { type: string }
+            community_rules_url: { type: string }
+            support_url: { type: string }
+            account_deletion_url: { type: string }
+        capabilities:
+          type: object
+          additionalProperties: { type: boolean }
+        upload_limits:
+          type: object
+          properties:
+            max_image_bytes: { type: integer }
+            max_video_bytes: { type: integer }
+            max_video_seconds: { type: integer }
+            max_images_per_post: { type: integer }
+            max_story_photo_bytes: { type: integer }
+            max_story_video_seconds: { type: integer }
+            max_active_stories: { type: integer }
+        app_versions:
+          type: object
+          properties:
+            min_android_build: { type: integer }
+            recommended_android_build: { type: integer }
+            min_ios_build: { type: integer }
+            recommended_ios_build: { type: integer }
+            maintenance_mode: { type: boolean }
+paths:
+  /bootstrap:
+    get:
+      summary: Public runtime configuration & dynamic brand tokens
+      security:
+        - mobileClientKey: []
+      responses:
+        "200":
+          description: Active configuration payload with ETag header
+        "304":
+          description: Configuration unchanged since If-None-Match ETag
+  /auth/register:
+    post:
+      summary: Register fan account with age & terms consent and issue device token
+      responses:
+        "201":
+          description: Account registered and device token issued
+  /auth/login:
+    post:
+      summary: Authenticate fan/creator account and issue per-device token
+      responses:
+        "200":
+          description: Authenticated session token
+  /auth/logout:
+    post:
+      summary: Revoke current device token or all user device tokens
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Token revoked
+  /me:
+    get:
+      summary: Current authenticated identity, roles, account state, restrictions, and capabilities
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Authenticated user profile
+  /devices:
+    get:
+      summary: List active signed-in devices for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Connected devices list
+  /devices/{devicePublicId}:
+    delete:
+      summary: Revoke a specific connected device session
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Device session revoked
+  /account/deletion-request:
+    post:
+      summary: Submit reauthenticated account deletion request
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Account marked deletion_requested and sessions revoked

@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@layer base {
+    *,
+    *::before,
+    *::after {
+        border-color: var(--cp-border);
+    }
+
+    html {
+        font-size: 16px;
+        line-height: 1.5;
+        background-color: var(--cp-surface);
+        color: var(--cp-text-primary);
+    }
+
+    body.cp-body {
+        min-height: 100vh;
+        background-color: var(--cp-surface);
+        color: var(--cp-text-primary);
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--cp-focus);
+        outline-offset: 2px;
+    }
+}
+
+.cp-surface {
+    background-color: var(--cp-surface);
+    color: var(--cp-text-primary);
+}
+
+.cp-card {
+    background-color: var(--cp-surface-elevated);
+    color: var(--cp-text-primary);
+    border: 1px solid var(--cp-border);
+    border-radius: 14px;
+}
+
+.cp-text-muted {
+    color: var(--cp-text-muted);
+}
+
+.cp-link {
+    color: var(--cp-link);
+    text-underline-offset: 3px;
+}
+
+.cp-link:hover {
+    text-decoration: underline;
+}
+
+.cp-btn-primary {
+    background-color: var(--cp-primary);
+    color: var(--cp-on-primary);
+    transition: background-color 160ms ease, opacity 160ms ease;
+}
+
+.cp-btn-primary:hover:not(:disabled) {
+    background-color: var(--cp-primary-hover);
+}
+
+.cp-btn-primary:active:not(:disabled) {
+    background-color: var(--cp-primary-pressed);
+}
+
+.cp-btn-secondary {
+    background-color: var(--cp-surface-elevated);
+    color: var(--cp-text-primary);
+    border: 1px solid var(--cp-border);
+    transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.cp-btn-secondary:hover:not(:disabled) {
+    background-color: var(--cp-primary-subtle);
+}
+
+.cp-btn-destructive {
+    background-color: var(--cp-error);
+    color: #FFFFFF;
+    transition: opacity 160ms ease;
+}
+
+.cp-btn-destructive:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+.cp-badge-primary {
+    background-color: var(--cp-primary-subtle);
+    color: var(--cp-link);
+    border: 1px solid var(--cp-border);
+}
+
+.cp-input {
+    background-color: var(--cp-surface-elevated);
+    color: var(--cp-text-primary);
+    border: 1px solid var(--cp-border);
+    border-radius: 12px;
+    min-height: 44px;
+    padding: 0.625rem 0.875rem;
+    width: 100%;
+    transition: border-color 150ms ease;
+}
+
+.cp-input:focus {
+    outline: 2px solid var(--cp-focus);
+    outline-offset: 0;
+    border-color: var(--cp-focus);
+}
+
+.cp-nav-active {
+    background-color: var(--cp-primary-subtle);
+    color: var(--cp-link);
+    font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

@@ -1,0 +1,240 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Domains\Content\Models\Post;
+use App\Domains\Content\Models\Story;
+use App\Domains\Content\Services\PostPublishingService;
+use App\Domains\Content\Services\StoryPublishingService;
+use App\Domains\Creator\Models\Category;
+use App\Domains\Identity\Services\IdentityLifecycleService;
+use App\Domains\Social\Models\Comment;
+use App\Domains\Social\Services\SocialGraphService;
+use App\Domains\Subscription\Services\ContentEntitlementService;
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PublicPageController extends Controller
+{
+    public function __construct(
+        private readonly SocialGraphService $socialGraph,
+        private readonly PostPublishingService $postPublishing,
+        private readonly StoryPublishingService $storyPublishing,
+        private readonly ContentEntitlementService $entitlementService,
+    ) {}
+
+    public function home(Request $request): Response
+    {
+        $featuredCreators = array_slice($this->socialGraph->discoverCreators($request->user(), []), 0, 6);
+
+        return Inertia::render('Public/Home', [
+            'featuredCreators' => $featuredCreators,
+        ]);
+    }
+
+    public function discover(Request $request): Response
+    {
+        $filters = [
+            'q' => (string) $request->query('q', ''),
+            'category' => (string) $request->query('category', ''),
+            'profile_mode' => (string) $request->query('profile_mode', ''),
+        ];
+
+        $categories = Category::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn (Category $c) => [
+                'public_id' => $c->public_id,
+                'name' => $c->name,
+                'slug' => $c->slug,
+            ]);
+
+        return Inertia::render('Public/Discover', [
+            'creators' => $this->socialGraph->discoverCreators($request->user(), $filters),
+            'categories' => $categories,
+            'filters' => $filters,
+        ]);
+    }
+
+    public function creatorProfile(Request $request, string $username): Response|RedirectResponse
+    {
+        $viewer = $request->user();
+        $norm = strtolower(trim($username));
+
+        $creator = User::query()
+            ->with('creatorProfile.category')
+            ->where('username_normalized', $norm)
+            ->first();
+
+        if ($creator === null) {
+            $redirectUserId = DB::table('creator_username_redirects')
+                ->where('old_username_normalized', $norm)
+                ->value('user_id');
+
+            if ($redirectUserId !== null) {
+                $target = User::query()->find($redirectUserId);
+                if ($target !== null && $target->isApprovedCreator()) {
+                    return redirect()->route('creator.profile', ['username' => $target->username], 301);
+                }
+            }
+
+            abort(404, 'Creator profile unavailable.');
+        }
+
+        if (! $creator->isApprovedCreator() || $this->entitlementService->isBlockedBetween($viewer, $creator->id)) {
+            abort(404, 'Creator profile unavailable.');
+        }
+
+        $posts = Post::query()
+            ->with(['creator.creatorProfile', 'mediaAssets', 'category'])
+            ->where('creator_user_id', $creator->id)
+            ->where('state', 'published')
+            ->orderByDesc('published_at_utc')
+            ->orderByDesc('id')
+            ->limit(24)
+            ->get()
+            ->map(fn (Post $p) => $this->postPublishing->serializeForViewer($p, $viewer))
+            ->values();
+
+        $stories = Story::query()
+            ->with(['creator.creatorProfile', 'mediaAsset'])
+            ->where('creator_user_id', $creator->id)
+            ->where('state', 'published')
+            ->where('expires_at_utc', '>', now()->utc())
+            ->orderBy('published_at_utc')
+            ->get()
+            ->map(fn (Story $s) => $this->storyPublishing->serializeForViewer($s, $viewer))
+            ->values();
+
+        $cp = $creator->creatorProfile;
+
+        return Inertia::render('Public/CreatorProfile', [
+            'creator' => [
+                'public_id' => $creator->public_id,
+                'display_name' => $creator->display_name,
+                'username' => $creator->username,
+                'headline' => $cp?->headline,
+                'bio' => $cp?->bio,
+                'profile_mode' => $cp?->profile_mode ?? 'free',
+                'is_verified_badge' => (bool) ($cp?->is_verified_badge ?? false),
+                'verification_badge_note' => $cp?->verification_badge_note,
+                'external_links' => $cp?->external_links ?? [],
+                'location_label' => ($cp?->location_visible ?? false) ? $cp?->location_label : null,
+                'followers_count' => $cp?->followers_count ?? 0,
+                'posts_count' => $cp?->posts_count ?? 0,
+                'category' => $cp?->category ? [
+                    'name' => $cp->category->name,
+                    'slug' => $cp->category->slug,
+                ] : null,
+                'viewer_state' => [
+                    'is_self' => $viewer !== null && $viewer->id === $creator->id,
+                    'is_following' => $this->entitlementService->isFollowing($viewer, $creator->id),
+                    'is_subscribed' => $this->entitlementService->hasActiveSubscription($viewer, $creator->id),
+                ],
+            ],
+            'stories' => $stories,
+            'posts' => $posts,
+        ]);
+    }
+
+    public function showPost(Request $request, string $postPublicId): Response
+    {
+        $viewer = $request->user();
+        $post = Post::query()
+            ->with(['creator.creatorProfile', 'mediaAssets', 'category'])
+            ->where('public_id', $postPublicId)
+            ->firstOrFail();
+
+        if ($this->entitlementService->isBlockedBetween($viewer, $post->creator_user_id) || in_array($post->state, ['removed', 'quarantined'], true)) {
+            abort(404, 'Post is unavailable.');
+        }
+
+        $previewAsFan = $request->boolean('preview_as_fan', false);
+        $serialized = $this->postPublishing->serializeForViewer($post, $viewer, $previewAsFan);
+
+        $comments = [];
+        if ($serialized['is_unlocked']) {
+            $comments = Comment::query()
+                ->with(['author', 'replies.author'])
+                ->where('post_id', $post->id)
+                ->whereNull('parent_comment_id')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (Comment $c) => [
+                    'public_id' => $c->public_id,
+                    'state' => $c->state,
+                    'body' => $c->state === 'visible' ? $c->body : '[Comment removed]',
+                    'edited' => $c->edited_at_utc !== null,
+                    'created_at_utc' => $c->created_at?->toIso8601String(),
+                    'author' => [
+                        'public_id' => $c->author->public_id,
+                        'display_name' => $c->author->display_name,
+                        'username' => $c->author->username,
+                    ],
+                    'replies' => $c->replies->map(fn (Comment $r) => [
+                        'public_id' => $r->public_id,
+                        'state' => $r->state,
+                        'body' => $r->state === 'visible' ? $r->body : '[Reply removed]',
+                        'created_at_utc' => $r->created_at?->toIso8601String(),
+                        'author' => [
+                            'public_id' => $r->author->public_id,
+                            'display_name' => $r->author->display_name,
+                            'username' => $r->author->username,
+                        ],
+                    ])->values()->all(),
+                ])
+                ->values()
+                ->all();
+        }
+
+        return Inertia::render('Public/PostDetail', [
+            'post' => $serialized,
+            'comments' => $comments,
+        ]);
+    }
+
+    public function policy(string $slug): Response
+    {
+        $pages = [
+            'terms' => [
+                'title' => 'Terms of Service',
+                'version' => IdentityLifecycleService::TERMS_VERSION,
+                'summary' => 'Eligibility (18+), subscription renewal rules, pay-per-view access rights, creator conduct, and dispute procedures.',
+            ],
+            'privacy' => [
+                'title' => 'Privacy Notice',
+                'version' => IdentityLifecycleService::PRIVACY_VERSION,
+                'summary' => 'How personal identity, session devices, moderation evidence, and statutory financial records are stored, protected, and retained.',
+            ],
+            'community-rules' => [
+                'title' => 'Community Guidelines',
+                'version' => IdentityLifecycleService::TERMS_VERSION,
+                'summary' => 'Mainstream content baseline, prohibited categories, harassment prevention, copyright takedowns, and moderation appeals.',
+            ],
+            'support' => [
+                'title' => 'Help & Support Center',
+                'version' => '1.0',
+                'summary' => 'Billing recovery, subscription cancellation routing, account security, and moderation escalation.',
+            ],
+            'account-deletion' => [
+                'title' => 'Account Deletion & Subscription Disclosure',
+                'version' => '1.0',
+                'summary' => 'Deleting your account revokes active sessions and schedules personal data erasure while explaining provider-managed App Store / Google Play subscription cancellation.',
+            ],
+        ];
+
+        abort_unless(isset($pages[$slug]), 404);
+
+        return Inertia::render('Public/PolicyPage', [
+            'slug' => $slug,
+            'page' => $pages[$slug],
+        ]);
+    }
+}

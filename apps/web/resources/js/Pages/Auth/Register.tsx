@@ -1,0 +1,200 @@
+import React from 'react';
+import { Link, useForm } from '@inertiajs/react';
+import { PublicLayout } from '@/layouts/PublicLayout';
+import { Button } from '@/components/ui/Button';
+import { FormField } from '@/components/ui/FormField';
+
+export default function Register({
+    intended,
+    referralCode,
+}: {
+    intended?: string | null;
+    referralCode?: string | null;
+}) {
+    const { data, setData, post, processing, errors } = useForm({
+        display_name: '',
+        username: '',
+        email: '',
+        password: '',
+        password_confirmation: '',
+        age_confirmed: false,
+        terms_accepted: false,
+        marketing_opt_in: false,
+        referral_code: referralCode ?? '',
+        intended: intended ?? '',
+    });
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (processing) return;
+        post('/register');
+    };
+
+    return (
+        <PublicLayout title="Create Account">
+            <div className="mx-auto max-w-lg cp-card p-6 sm:p-8 space-y-6">
+                <div>
+                    <h1 className="text-2xl font-bold">Create your account</h1>
+                    <p className="text-sm cp-text-muted mt-1">
+                        Every account starts as a Fan. You can apply for Creator publishing approval from your workspace after verifying your email.
+                    </p>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <FormField id="display_name" label="Display name" required error={errors.display_name}>
+                            <input
+                                id="display_name"
+                                type="text"
+                                required
+                                value={data.display_name}
+                                onChange={(e) => setData('display_name', e.target.value)}
+                                className="cp-input"
+                            />
+                        </FormField>
+
+                        <FormField
+                            id="username"
+                            label="Username"
+                            required
+                            helpText="Letters, numbers, and underscores."
+                            error={errors.username}
+                        >
+                            <input
+                                id="username"
+                                type="text"
+                                required
+                                value={data.username}
+                                onChange={(e) => setData('username', e.target.value)}
+                                className="cp-input"
+                            />
+                        </FormField>
+                    </div>
+
+                    <FormField id="email" label="Email address" required error={errors.email}>
+                        <input
+                            id="email"
+                            type="email"
+                            autoComplete="email"
+                            required
+                            value={data.email}
+                            onChange={(e) => setData('email', e.target.value)}
+                            className="cp-input"
+                        />
+                    </FormField>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <FormField
+                            id="password"
+                            label="Password"
+                            required
+                            helpText="10+ chars, mixed case & number."
+                            error={errors.password}
+                        >
+                            <input
+                                id="password"
+                                type="password"
+                                autoComplete="new-password"
+                                required
+                                value={data.password}
+                                onChange={(e) => setData('password', e.target.value)}
+                                className="cp-input"
+                            />
+                        </FormField>
+
+                        <FormField id="password_confirmation" label="Confirm password" required>
+                            <input
+                                id="password_confirmation"
+                                type="password"
+                                autoComplete="new-password"
+                                required
+                                value={data.password_confirmation}
+                                onChange={(e) => setData('password_confirmation', e.target.value)}
+                                className="cp-input"
+                            />
+                        </FormField>
+                    </div>
+
+                    <FormField
+                        id="referral_code"
+                        label="Referral code (optional)"
+                        error={errors.referral_code}
+                    >
+                        <input
+                            id="referral_code"
+                            type="text"
+                            value={data.referral_code}
+                            onChange={(e) => setData('referral_code', e.target.value)}
+                            className="cp-input"
+                        />
+                    </FormField>
+
+                    <div className="space-y-3 rounded-[12px] border p-4 text-sm">
+                        <label className="flex items-start gap-3 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={data.age_confirmed}
+                                onChange={(e) => setData('age_confirmed', e.target.checked)}
+                                className="mt-1 h-4 w-4"
+                            />
+                            <span>
+                                I confirm that I am at least <strong>18 years of age</strong> and eligible to use this service.
+                            </span>
+                        </label>
+                        {errors.age_confirmed && (
+                            <p className="text-xs font-medium" style={{ color: 'var(--cp-error)' }}>
+                                {errors.age_confirmed}
+                            </p>
+                        )}
+
+                        <label className="flex items-start gap-3 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={data.terms_accepted}
+                                onChange={(e) => setData('terms_accepted', e.target.checked)}
+                                className="mt-1 h-4 w-4"
+                            />
+                            <span>
+                                I agree to the{' '}
+                                <Link href="/terms" className="cp-link font-medium">
+                                    Terms of Service
+                                </Link>{' '}
+                                and acknowledge the{' '}
+                                <Link href="/privacy" className="cp-link font-medium">
+                                    Privacy Notice
+                                </Link>
+                                .
+                            </span>
+                        </label>
+                        {errors.terms_accepted && (
+                            <p className="text-xs font-medium" style={{ color: 'var(--cp-error)' }}>
+                                {errors.terms_accepted}
+                            </p>
+                        )}
+
+                        <label className="flex items-start gap-3 cursor-pointer cp-text-muted">
+                            <input
+                                type="checkbox"
+                                checked={data.marketing_opt_in}
+                                onChange={(e) => setData('marketing_opt_in', e.target.checked)}
+                                className="mt-1 h-4 w-4"
+                            />
+                            <span>Optional: Send me product announcements and featured creator highlights.</span>
+                        </label>
+                    </div>
+
+                    <Button type="submit" loading={processing} fullWidth>
+                        Create Account
+                    </Button>
+                </form>
+
+                <p className="text-center text-sm cp-text-muted">
+                    Already registered?{' '}
+                    <Link href="/login" className="cp-link font-semibold">
+                        Log in
+                    </Link>
+                </p>
+            </div>
+        </PublicLayout>
+    );
+}

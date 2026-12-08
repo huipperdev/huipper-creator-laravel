@@ -1,0 +1,56 @@
+# Monorepo ignores
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.jks
+*.keystore
+service-account*.json
+
+# Laravel Web / Backend (apps/web)
+apps/web/vendor/
+apps/web/node_modules/
+apps/web/public/build/
+apps/web/public/hot
+apps/web/public/storage
+apps/web/bootstrap/ssr/
+apps/web/storage/*.key
+apps/web/storage/app/private/*
+!apps/web/storage/app/private/.gitignore
+apps/web/storage/app/public/*
+!apps/web/storage/app/public/.gitignore
+apps/web/storage/framework/cache/*
+!apps/web/storage/framework/cache/.gitignore
+apps/web/storage/framework/sessions/*
+!apps/web/storage/framework/sessions/.gitignore
+apps/web/storage/framework/testing/*
+!apps/web/storage/framework/testing/.gitignore
+apps/web/storage/framework/views/*
+!apps/web/storage/framework/views/.gitignore
+apps/web/storage/logs/*
+!apps/web/storage/logs/.gitignore
+apps/web/.phpunit.result.cache
+
+# Flutter Mobile (apps/mobile)
+apps/mobile/.dart_tool/
+apps/mobile/.flutter-plugins
+apps/mobile/.flutter-plugins-dependencies
+apps/mobile/.packages
+apps/mobile/build/
+apps/mobile/ios/Pods/
+apps/mobile/ios/.symlinks/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+apps/mobile/coverage/

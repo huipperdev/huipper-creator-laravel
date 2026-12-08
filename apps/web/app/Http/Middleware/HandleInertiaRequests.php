@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Domains\Configuration\Services\BrandingService;
+use App\Support\Api\ApiResponse;
+use Illuminate\Http\Request;
+use Inertia\Middleware;
+
+class HandleInertiaRequests extends Middleware
+{
+    protected $rootView = 'app';
+
+    public function version(Request $request): ?string
+    {
+        /** @var BrandingService $branding */
+        $branding = app(BrandingService::class);
+
+        return parent::version($request).':brand-v'.$branding->activeConfiguration()->version;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function share(Request $request): array
+    {
+        /** @var BrandingService $brandingService */
+        $brandingService = app(BrandingService::class);
+        $brand = $brandingService->activeConfiguration();
+        $user = $request->user();
+
+        return [
+            ...parent::share($request),
+            'requestId' => ApiResponse::requestId($request),
+            'branding' => $brand->toPublicBrandingArray(),
+            'auth' => [
+                'user' => ($user !== null && $user->isOperational()) ? $user->toSessionPayload() : null,
+            ],
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+                'warning' => fn () => $request->session()->get('warning'),
+                'handoff' => fn () => $request->session()->get('handoff'),
+                'mfaSetup' => fn () => $request->session()->get('mfaSetup'),
+            ],
+            'seo' => [
+                'noindex' => $request->is('admin*', 'studio*', 'settings*', 'messages*', 'library*', 'login', 'register', 'forgot-password', 'reset-password*'),
+                'canonicalUrl' => $request->url(),
+            ],
+        ];
+    }
+}
