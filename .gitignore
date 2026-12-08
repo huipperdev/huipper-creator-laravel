@@ -54,3 +54,5 @@ apps/mobile/ios/.symlinks/
 apps/mobile/android/.gradle/
 apps/mobile/android/local.properties
 apps/mobile/coverage/
+
+dump.rdb
