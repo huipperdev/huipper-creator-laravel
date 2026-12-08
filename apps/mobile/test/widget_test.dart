@@ -3,6 +3,8 @@ import 'package:creator_platform/core/api/api_client.dart';
 import 'package:creator_platform/core/storage/secure_session_storage.dart';
 import 'package:creator_platform/core/theme/brand_theme.dart';
 import 'package:creator_platform/features/auth/auth_models.dart';
+import 'package:creator_platform/features/commerce/commerce_models.dart';
+import 'package:creator_platform/features/commerce/commerce_screens.dart';
 import 'package:creator_platform/features/content/content_models.dart';
 import 'package:creator_platform/features/content/content_repository.dart';
 import 'package:creator_platform/features/entry/entry_screens.dart';
@@ -195,5 +197,58 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Create'), findsOneWidget);
+  });
+
+  testWidgets('NativePlanOptionCard suppresses purchase button when store catalog is not ready (INT-14)',
+      (WidgetTester tester) async {
+    const pendingPlan = CreatorPlanOption(
+      planVersionPublicId: '01JPLAN0000000000000000001',
+      interval: 'monthly',
+      priceFormatted: '\$14.99',
+      benefitDescription: 'Full subscriber benefits',
+      nativeCatalog: NativeCatalogInfo(
+        store: 'apple_app_store',
+        externalProductId: 'cp.creator.1.monthly.v1',
+        readinessState: 'pending',
+        purchasable: false,
+        storefrontPriceFormatted: '\$14.99',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NativePlanOptionCard(plan: pendingPlan, onPurchase: () {}),
+        ),
+      ),
+    );
+
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.textContaining('store catalog status: pending'), findsOneWidget);
+
+    const readyPlan = CreatorPlanOption(
+      planVersionPublicId: '01JPLAN0000000000000000002',
+      interval: 'monthly',
+      priceFormatted: '\$14.99',
+      benefitDescription: 'Full subscriber benefits',
+      nativeCatalog: NativeCatalogInfo(
+        store: 'apple_app_store',
+        externalProductId: 'cp.creator.1.monthly.v2',
+        readinessState: 'ready',
+        purchasable: true,
+        storefrontPriceFormatted: '\$14.99',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NativePlanOptionCard(plan: readyPlan, onPurchase: () {}),
+        ),
+      ),
+    );
+
+    expect(find.byType(FilledButton), findsOneWidget);
+    expect(find.text('Subscribe \$14.99/monthly'), findsOneWidget);
   });
 }

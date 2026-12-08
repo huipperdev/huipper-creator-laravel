@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureActiveAccountState;
 use App\Http\Middleware\EnsureStaffCapability;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\SecurityHardeningHeadersMiddleware;
 use App\Http\Middleware\VerifyMobileClientKey;
 use App\Support\Api\ApiResponse;
 use App\Support\Idempotency\IdempotencyMiddleware;
@@ -34,11 +35,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
+            SecurityHardeningHeadersMiddleware::class,
             EnsureActiveAccountState::class,
             HandleInertiaRequests::class,
         ]);
 
         $middleware->api(append: [
+            SecurityHardeningHeadersMiddleware::class,
             EnsureActiveAccountState::class,
         ]);
 

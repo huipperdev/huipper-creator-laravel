@@ -2,9 +2,14 @@
 
 use App\Http\Controllers\MediaStreamController;
 use App\Http\Controllers\Web\Admin\AdminBrandingController;
+use App\Http\Controllers\Web\Admin\AdminCommunicationAndGrowthController;
 use App\Http\Controllers\Web\Admin\AdminConsoleController;
 use App\Http\Controllers\Web\Admin\AdminContentModerationController;
+use App\Http\Controllers\Web\Admin\AdminFinanceController;
 use App\Http\Controllers\Web\Admin\AdminMobileAppController;
+use App\Http\Controllers\Web\Admin\AdminOperationsController;
+use App\Http\Controllers\Web\CommerceWebController;
+use App\Http\Controllers\Web\CommunicationWebController;
 use App\Http\Controllers\Web\PublicPageController;
 use App\Http\Controllers\Web\WebAuthController;
 use App\Http\Controllers\Web\WorkspaceController;
@@ -45,6 +50,27 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/studio/media', [WorkspaceController::class, 'uploadStudioMedia'])->name('creator.studio.media');
     Route::post('/studio/posts', [WorkspaceController::class, 'storeStudioPost'])->name('creator.studio.posts');
     Route::post('/studio/stories', [WorkspaceController::class, 'storeStudioStory'])->name('creator.studio.stories');
+
+    // Phase 3: Fan Subscriptions, Web Checkout & Creator Earnings/Payouts
+    Route::get('/subscriptions', [CommerceWebController::class, 'subscriptions'])->name('app.subscriptions');
+    Route::post('/subscriptions/{subscriptionPublicId}/cancel', [CommerceWebController::class, 'cancelSubscription'])->name('app.subscriptions.cancel');
+    Route::post('/checkout/start', [CommerceWebController::class, 'sandboxWebCheckout'])->name('app.checkout.start');
+    Route::get('/studio/earnings', [CommerceWebController::class, 'creatorEarnings'])->name('creator.earnings');
+    Route::get('/studio/earnings/statement.csv', [CommerceWebController::class, 'downloadStatementCsv'])->name('creator.earnings.csv');
+    Route::post('/studio/plans', [CommerceWebController::class, 'upsertPlans'])->name('creator.plans.upsert');
+    Route::post('/studio/payout-destination', [CommerceWebController::class, 'registerPayoutDestination'])->name('creator.payout.destination');
+    Route::post('/studio/payouts', [CommerceWebController::class, 'requestPayout'])->name('creator.payouts.store');
+
+    // Phase 4: Messages, Live, Referrals, Notifications & Support
+    Route::get('/messages', [CommunicationWebController::class, 'messages'])->name('app.messages');
+    Route::post('/messages/{conversationPublicId}', [CommunicationWebController::class, 'sendWebMessage'])->name('app.messages.send');
+    Route::get('/live', [CommunicationWebController::class, 'liveDirectory'])->name('app.live');
+    Route::post('/live/start', [CommunicationWebController::class, 'startWebLive'])->name('app.live.start');
+    Route::get('/referrals', [CommunicationWebController::class, 'referrals'])->name('app.referrals');
+    Route::get('/notifications', [CommunicationWebController::class, 'notifications'])->name('app.notifications');
+    Route::post('/notifications/read-all', [CommunicationWebController::class, 'markAllWebNotificationsRead'])->name('app.notifications.read_all');
+    Route::get('/support-center', [CommunicationWebController::class, 'support'])->name('app.support');
+    Route::post('/support-center/tickets', [CommunicationWebController::class, 'createWebSupportTicket'])->name('app.support.tickets.store');
 
     // Social & Reporting Actions
     Route::post('/creators/{creatorPublicId}/follow', [WorkspaceController::class, 'follow'])->name('web.follow');
@@ -92,6 +118,9 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::get('/moderation', [AdminContentModerationController::class, 'moderationQueue'])->name('moderation.index');
         Route::post('/moderation/reports/{report:public_id}/resolve', [AdminContentModerationController::class, 'resolveReport'])->name('moderation.reports.resolve');
         Route::post('/moderation/appeals/{appeal:public_id}/resolve', [AdminContentModerationController::class, 'resolveAppeal'])->name('moderation.appeals.resolve');
+        Route::get('/communications', [AdminCommunicationAndGrowthController::class, 'communications'])->name('communications.index');
+        Route::post('/communications/live/{session:public_id}/terminate', [AdminCommunicationAndGrowthController::class, 'terminateLive'])->name('communications.live.terminate');
+        Route::post('/communications/conversations/{conversation:public_id}/lock', [AdminCommunicationAndGrowthController::class, 'lockConversation'])->name('communications.conversations.lock');
     });
 
     // Dynamic Branding, Categories & General Settings (requires 'settings' capability)
@@ -105,6 +134,11 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/branding/draft', [AdminBrandingController::class, 'saveDraft'])->name('branding.draft');
         Route::post('/branding/publish', [AdminBrandingController::class, 'publish'])->name('branding.publish');
         Route::post('/branding/rollback/{version}', [AdminBrandingController::class, 'rollback'])->name('branding.rollback');
+        Route::get('/referrals', [AdminCommunicationAndGrowthController::class, 'referrals'])->name('referrals.index');
+        Route::post('/referrals/{program:public_id}/toggle', [AdminCommunicationAndGrowthController::class, 'toggleReferralProgram'])->name('referrals.toggle');
+        Route::get('/support-cms', [AdminCommunicationAndGrowthController::class, 'supportAndCms'])->name('support_cms.index');
+        Route::post('/support-cms/tickets/{ticket:public_id}', [AdminCommunicationAndGrowthController::class, 'updateTicket'])->name('support_cms.tickets.update');
+        Route::post('/support-cms/cms', [AdminCommunicationAndGrowthController::class, 'publishCmsPage'])->name('support_cms.cms.publish');
     });
 
     // Top-level Dedicated Mobile App Admin Module (requires 'integrations' capability — PRD Section 24)
@@ -115,7 +149,18 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/mobile-app/{client:public_id}/revoke', [AdminMobileAppController::class, 'revoke'])->name('mobile.revoke');
         Route::patch('/mobile-app/{client:public_id}/policy', [AdminMobileAppController::class, 'updatePolicy'])->name('mobile.policy');
         Route::get('/mobile-app/{client:public_id}/handoff.json', [AdminMobileAppController::class, 'downloadHandoff'])->name('mobile.handoff');
+
+        // Phase 5: Encrypted Integration Secrets & Diagnostics
+        Route::get('/integrations', [AdminOperationsController::class, 'integrations'])->name('integrations.index');
+        Route::post('/integrations/{providerKey}', [AdminOperationsController::class, 'updateIntegration'])->name('integrations.update');
+        Route::post('/integrations/{providerKey}/test', [AdminOperationsController::class, 'testIntegration'])->name('integrations.test');
     });
+
+    // Phase 5: Executive Analytics, Permissioned Formula-Safe CSV Exports (INT-12) & Reconciliation Drills (INT-13)
+    Route::get('/analytics', [AdminOperationsController::class, 'analytics'])->name('analytics.index');
+    Route::post('/analytics/exports', [AdminOperationsController::class, 'generateExport'])->name('analytics.exports.store');
+    Route::get('/analytics/exports/{exportJob:public_id}', [AdminOperationsController::class, 'downloadExport'])->name('analytics.exports.download');
+    Route::post('/analytics/drills', [AdminOperationsController::class, 'runDrill'])->name('analytics.drills.run');
 
     // Staff Permissions & Audit Read
     Route::get('/staff-security', [AdminConsoleController::class, 'staffSecurity'])->name('staff.index');
@@ -123,5 +168,15 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
 
     Route::middleware('staff:audit_read')->group(function (): void {
         Route::get('/audit-logs', [AdminConsoleController::class, 'auditLogs'])->name('audit.index');
+    });
+
+    // Commerce, Gateways, Refunds & Creator Payouts (strictly requires 'finance' capability — PRD ROLE-03 & Section 23)
+    Route::middleware('staff:finance')->group(function (): void {
+        Route::get('/commerce', [AdminFinanceController::class, 'commerce'])->name('commerce.index');
+        Route::post('/commerce/gateways/{gateway:public_id}/toggle', [AdminFinanceController::class, 'toggleGateway'])->name('commerce.gateways.toggle');
+        Route::post('/commerce/catalog/{mapping:public_id}/sync', [AdminFinanceController::class, 'syncCatalogMapping'])->name('commerce.catalog.sync');
+        Route::post('/commerce/orders/{order:public_id}/refund', [AdminFinanceController::class, 'refundOrder'])->name('commerce.orders.refund');
+        Route::get('/payouts', [AdminFinanceController::class, 'payouts'])->name('payouts.index');
+        Route::post('/payouts/{payout:public_id}/transition', [AdminFinanceController::class, 'transitionPayout'])->name('payouts.transition');
     });
 });

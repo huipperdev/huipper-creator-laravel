@@ -1,10 +1,15 @@
 import React from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    Bell,
     Compass,
+    Gift,
     Home,
     LayoutDashboard,
+    LifeBuoy,
     LogOut,
+    MessageSquare,
+    Radio,
     Settings,
     ShieldAlert,
     ShieldCheck,
@@ -23,9 +28,18 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
     const navItems = [
         { href: '/feed', label: 'Feed', icon: Home },
         { href: '/discover', label: 'Discover', icon: Compass },
+        { href: '/messages', label: 'Messages', icon: MessageSquare },
+        { href: '/live', label: 'Live', icon: Radio },
         { href: '/library', label: 'Library', icon: LayoutDashboard },
+        { href: '/subscriptions', label: 'Subscriptions', icon: ShieldCheck },
+        { href: '/referrals', label: 'Referrals', icon: Gift },
+        { href: '/notifications', label: 'Notifications', icon: Bell },
+        { href: '/support-center', label: 'Support', icon: LifeBuoy },
         ...(isApprovedCreator
-            ? [{ href: '/studio', label: 'Creator Studio', icon: Sparkles }]
+            ? [
+                  { href: '/studio', label: 'Creator Studio', icon: Sparkles },
+                  { href: '/studio/earnings', label: 'Earnings & Payouts', icon: LayoutDashboard },
+              ]
             : [{ href: '/creator/apply', label: 'Become Creator', icon: Sparkles }]),
         { href: '/settings', label: 'Settings', icon: Settings },
     ];

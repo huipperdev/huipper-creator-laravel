@@ -201,3 +201,226 @@ paths:
       responses:
         "200":
           description: Account marked deletion_requested and sessions revoked
+
+  # --- Phase 2: Content, Media, Social & Moderation ---
+  /categories:
+    get:
+      summary: List active mainstream creator categories
+      responses:
+        "200": { description: Categories list }
+  /creators:
+    get:
+      summary: Discover approved creators with search & category filters
+      responses:
+        "200": { description: Paginated creator directory }
+  /creators/{usernameOrPublicId}:
+    get:
+      summary: Public/entitlement-aware creator profile
+      responses:
+        "200": { description: Creator profile and preview posts }
+  /feed:
+    get:
+      summary: Cursor-paginated Following feed with active stories
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Following feed and stories }
+  /uploads:
+    post:
+      summary: Initiate chunked private media upload session
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Upload session created }
+  /posts:
+    post:
+      summary: Publish or schedule (UTC) a 4-mode creator post
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Post created }
+  /stories:
+    post:
+      summary: Publish a 24h story (retained 30 days in private creator archive)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Story published }
+  /media/{mediaPublicId}/playback:
+    get:
+      summary: Mint 5-minute viewer-bound signed playback URL after entitlement check
+      responses:
+        "200": { description: Signed media URL }
+        "403": { description: Entitlement required }
+  /reports:
+    post:
+      summary: Submit moderation report against post, story, comment, message, or user
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Report logged }
+
+  # --- Phase 3: Commerce, Subscriptions, Native Billing & Payouts ---
+  /creators/{creatorPublicId}/plans:
+    get:
+      summary: Fetch active weekly/monthly subscription plans & native store catalog readiness (INT-14)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Active plan versions }
+  /quotes:
+    post:
+      summary: Create server-authoritative 15-minute checkout quote
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Quote with price breakdown and disclosure }
+  /orders:
+    post:
+      summary: Create order from quote (requires Idempotency-Key)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201": { description: Order created }
+  /billing/verify:
+    post:
+      summary: Verify native StoreKit 2 / Google Play purchase and grant entitlements
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Purchase verified }
+  /billing/restore:
+    post:
+      summary: Restore native store purchases (409 ACCOUNT_CONFLICT on cross-account hijack)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Restored count }
+        "409": { description: Account conflict }
+  /subscriptions:
+    get:
+      summary: List fan subscriptions and renewal states
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Subscriptions list }
+  /creator/earnings:
+    get:
+      summary: Creator pending, available, and reserve ledger balances
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Ledger balances in minor units }
+  /creator/payouts:
+    post:
+      summary: Atomic FOR UPDATE creator payout withdrawal request (requires Idempotency-Key)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201": { description: Payout requested }
+  /webhooks/{provider}:
+    post:
+      summary: Signed payment provider webhook receiver (remains active when checkout disabled — INT-11)
+      responses:
+        "200": { description: Webhook processed or deduplicated }
+
+  # --- Phase 4: Messaging, Agora Live & 1:1 Calls, Referrals, Notifications, Support & CMS ---
+  /conversations:
+    get:
+      summary: List 1:1 fan-creator conversations with unread counts
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Conversations list }
+    post:
+      summary: Open or retrieve a 1:1 conversation with an approved creator
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Conversation opened }
+  /conversations/{conversationPublicId}/messages:
+    get:
+      summary: Fetch conversation messages (redacts locked creator messages until unlocked)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Messages list }
+    post:
+      summary: Send text or Mode A locked creator message (idempotent by client_message_uuid)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Message delivered }
+  /messages/{messagePublicId}/unlock:
+    post:
+      summary: Mode A paid checkout to unlock a locked creator message
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Unlock order created }
+  /conversations/{conversationPublicId}/paid-send:
+    post:
+      summary: Mode B fan pay-to-send checkout (requires non_guaranteed_reply_acknowledged=true; INT-04 compensated)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Pay-to-send order created }
+  /live:
+    get:
+      summary: List active Agora live sessions
+      responses:
+        "200": { description: Active live sessions }
+    post:
+      summary: Start a creator Agora live stream (returns 5-min host RTC token)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Live session started }
+  /live/{livePublicId}/join:
+    post:
+      summary: Join live stream after access_mode & INT-08 termination checks (returns 5-min audience RTC token)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Joined with RTC token }
+  /conversations/{conversationPublicId}/calls:
+    post:
+      summary: Initiate free 1:1 audio or video call (30s ring timeout, single active call per user)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Call ringing }
+  /calls/{callPublicId}/accept:
+    post:
+      summary: Accept ringing 1:1 call atomically
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Call active with RTC token }
+  /calls/{callPublicId}/video-upgrade/request:
+    post:
+      summary: Request mutual-consent audio-to-video call upgrade
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Upgrade requested }
+  /calls/{callPublicId}/video-upgrade/respond:
+    post:
+      summary: Accept or decline audio-to-video upgrade request
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Call type updated }
+  /referrals:
+    get:
+      summary: User referral code, 30-day attributions, and non-cash rewards
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Referral dashboard }
+  /referrals/claim:
+    post:
+      summary: Attribute invitee to referral code (rejects self-referral & fraud signals)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Referral attributed }
+  /notifications:
+    get:
+      summary: Cross-device notifications and unread count
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Notifications list }
+  /support/tickets:
+    get:
+      summary: List caller's own support tickets (IDOR-protected)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Support tickets }
+    post:
+      summary: Open a new support ticket
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Ticket created }
+  /cms/{slug}:
+    get:
+      summary: Read published versioned CMS policy page (terms, privacy, community-rules, support, account-deletion)
+      responses:
+        "200": { description: Published CMS page }

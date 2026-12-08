@@ -7,6 +7,8 @@ use App\Domains\Content\Models\Story;
 use App\Domains\Content\Services\PostPublishingService;
 use App\Domains\Content\Services\StoryPublishingService;
 use App\Domains\Creator\Models\Category;
+use App\Domains\Engagement\Models\CmsPage;
+use App\Domains\Engagement\Services\NotificationAndSupportService;
 use App\Domains\Identity\Services\IdentityLifecycleService;
 use App\Domains\Social\Models\Comment;
 use App\Domains\Social\Services\SocialGraphService;
@@ -202,39 +204,22 @@ class PublicPageController extends Controller
 
     public function policy(string $slug): Response
     {
-        $pages = [
-            'terms' => [
-                'title' => 'Terms of Service',
-                'version' => IdentityLifecycleService::TERMS_VERSION,
-                'summary' => 'Eligibility (18+), subscription renewal rules, pay-per-view access rights, creator conduct, and dispute procedures.',
-            ],
-            'privacy' => [
-                'title' => 'Privacy Notice',
-                'version' => IdentityLifecycleService::PRIVACY_VERSION,
-                'summary' => 'How personal identity, session devices, moderation evidence, and statutory financial records are stored, protected, and retained.',
-            ],
-            'community-rules' => [
-                'title' => 'Community Guidelines',
-                'version' => IdentityLifecycleService::TERMS_VERSION,
-                'summary' => 'Mainstream content baseline, prohibited categories, harassment prevention, copyright takedowns, and moderation appeals.',
-            ],
-            'support' => [
-                'title' => 'Help & Support Center',
-                'version' => '1.0',
-                'summary' => 'Billing recovery, subscription cancellation routing, account security, and moderation escalation.',
-            ],
-            'account-deletion' => [
-                'title' => 'Account Deletion & Subscription Disclosure',
-                'version' => '1.0',
-                'summary' => 'Deleting your account revokes active sessions and schedules personal data erasure while explaining provider-managed App Store / Google Play subscription cancellation.',
-            ],
-        ];
+        app(NotificationAndSupportService::class)->ensureDefaultCmsPages();
 
-        abort_unless(isset($pages[$slug]), 404);
+        $cmsPage = CmsPage::query()
+            ->where('slug', $slug)
+            ->where('status', 'published')
+            ->first();
+
+        abort_if($cmsPage === null, 404);
 
         return Inertia::render('Public/PolicyPage', [
-            'slug' => $slug,
-            'page' => $pages[$slug],
+            'slug' => $cmsPage->slug,
+            'page' => [
+                'title' => $cmsPage->title,
+                'version' => (string) $cmsPage->version,
+                'summary' => $cmsPage->body_markdown,
+            ],
         ]);
     }
 }

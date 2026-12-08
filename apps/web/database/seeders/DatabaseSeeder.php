@@ -148,5 +148,7 @@ class DatabaseSeeder extends Seeder
                 ]
             );
         }
+
+        $this->call(PilotPlatformSeeder::class);
     }
 }

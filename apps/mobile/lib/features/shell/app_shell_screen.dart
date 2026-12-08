@@ -4,6 +4,8 @@ import '../../bootstrap/bootstrap_models.dart';
 import '../../bootstrap/bootstrap_service.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_models.dart';
+import '../commerce/commerce_screens.dart';
+import '../communication/communication_screens.dart';
 import '../content/feed_discover_views.dart';
 
 class AppShellScreen extends ConsumerStatefulWidget {
@@ -141,18 +143,8 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
       const DiscoverCreatorsView(),
       isApprovedCreator
           ? const CreatorComposerView()
-          : _buildPlaceholderTab(
-              context,
-              title: 'Purchased Library & Bookmarks',
-              subtitle: 'Saved teasers, active weekly/monthly subscriptions, and unlocked PPV posts.',
-              icon: middleIcon,
-            ),
-      _buildPlaceholderTab(
-        context,
-        title: 'Messages & Calls',
-        subtitle: 'Persistent 1:1 creator chats, locked messages, and Agora calls (M4).',
-        icon: Icons.chat_bubble_outline,
-      ),
+          : const FanSubscriptionsView(),
+      const MessagesAndCallsHubView(),
       _buildProfileTab(context),
     ];
 
@@ -183,40 +175,6 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
           ),
           const NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
         ],
-      ),
-    );
-  }
-
-  Widget _buildPlaceholderTab(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-  }) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 40, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(height: 14),
-                Text(
-                  title,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(subtitle, textAlign: TextAlign.center),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

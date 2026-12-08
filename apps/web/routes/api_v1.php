@@ -1,10 +1,15 @@
 <?php
 
 use App\Http\Controllers\Api\V1\BootstrapController;
+use App\Http\Controllers\Api\V1\CommerceApiController;
+use App\Http\Controllers\Api\V1\CommunicationAndGrowthApiController;
 use App\Http\Controllers\Api\V1\ContentApiController;
 use App\Http\Controllers\Api\V1\CreatorSocialApiController;
 use App\Http\Controllers\Api\V1\MobileAuthController;
 use Illuminate\Support\Facades\Route;
+
+// Signed Payment Provider Webhooks (remain active even when gateway disabled for new checkouts — INT-11)
+Route::post('/webhooks/{provider}', [CommerceApiController::class, 'webhook'])->name('webhooks.provider');
 
 // All /api/v1 endpoints require a valid, non-revoked public X-Mobile-Client-Key
 Route::middleware(['mobile.client'])->group(function (): void {
@@ -18,6 +23,8 @@ Route::middleware(['mobile.client'])->group(function (): void {
     Route::get('/posts/{postPublicId}', [ContentApiController::class, 'showPost'])->name('posts.show');
     Route::get('/stories/{storyPublicId}', [ContentApiController::class, 'showStory'])->name('stories.show');
     Route::get('/media/{mediaPublicId}/playback', [ContentApiController::class, 'mediaPlayback'])->name('media.playback');
+    Route::get('/cms/{slug}', [CommunicationAndGrowthApiController::class, 'cmsPage'])->name('cms.show');
+    Route::get('/live', [CommunicationAndGrowthApiController::class, 'activeLiveSessions'])->name('live.index');
 
     // Rate-limited authentication & account recovery endpoints
     Route::middleware(['throttle:15,1'])->group(function (): void {
@@ -76,5 +83,56 @@ Route::middleware(['mobile.client'])->group(function (): void {
         Route::post('/stories/{storyPublicId}/view', [ContentApiController::class, 'recordStoryView'])->name('stories.view');
         Route::delete('/stories/{storyPublicId}', [ContentApiController::class, 'deleteStory'])->name('stories.destroy');
         Route::get('/creator/stories/archive', [ContentApiController::class, 'creatorStoryArchive'])->name('creator.stories.archive');
+
+        // Phase 3: Commerce, Subscriptions, Native Billing & Creator Payouts
+        Route::get('/creators/{creatorPublicId}/plans', [CommerceApiController::class, 'creatorPlans'])->name('creators.plans');
+        Route::post('/creator/plans', [CommerceApiController::class, 'upsertCreatorPlan'])->name('creator.plans.upsert');
+        Route::post('/quotes', [CommerceApiController::class, 'createQuote'])->name('quotes.create');
+        Route::post('/orders', [CommerceApiController::class, 'createOrder'])
+            ->middleware('idempotent:create_order')
+            ->name('orders.create');
+        Route::get('/orders/{orderPublicId}', [CommerceApiController::class, 'showOrder'])->name('orders.show');
+        Route::post('/billing/verify', [CommerceApiController::class, 'verifyBilling'])->name('billing.verify');
+        Route::post('/billing/restore', [CommerceApiController::class, 'restoreBilling'])->name('billing.restore');
+        Route::get('/subscriptions', [CommerceApiController::class, 'subscriptions'])->name('subscriptions.index');
+        Route::post('/subscriptions/{subscriptionPublicId}/cancel', [CommerceApiController::class, 'cancelSubscription'])->name('subscriptions.cancel');
+        Route::get('/creator/earnings', [CommerceApiController::class, 'creatorEarnings'])->name('creator.earnings');
+        Route::get('/creator/payouts', [CommerceApiController::class, 'creatorPayouts'])->name('creator.payouts.index');
+        Route::post('/creator/payouts', [CommerceApiController::class, 'requestPayout'])
+            ->middleware('idempotent:creator_payout')
+            ->name('creator.payouts.store');
+
+        // Phase 4: Messaging, Agora Live & Calls, Referrals, Notifications & Support
+        Route::get('/conversations', [CommunicationAndGrowthApiController::class, 'conversations'])->name('conversations.index');
+        Route::post('/conversations', [CommunicationAndGrowthApiController::class, 'openConversation'])->name('conversations.open');
+        Route::get('/conversations/{conversationPublicId}/messages', [CommunicationAndGrowthApiController::class, 'conversationMessages'])->name('conversations.messages');
+        Route::post('/conversations/{conversationPublicId}/messages', [CommunicationAndGrowthApiController::class, 'sendMessage'])->name('conversations.messages.send');
+        Route::post('/conversations/{conversationPublicId}/read', [CommunicationAndGrowthApiController::class, 'markConversationRead'])->name('conversations.read');
+        Route::post('/messages/{messagePublicId}/unlock', [CommunicationAndGrowthApiController::class, 'checkoutLockedMessageUnlock'])->name('messages.unlock');
+        Route::post('/conversations/{conversationPublicId}/paid-send', [CommunicationAndGrowthApiController::class, 'checkoutPaidFanMessage'])->name('conversations.paid_send');
+
+        Route::post('/live', [CommunicationAndGrowthApiController::class, 'startLive'])->name('live.start');
+        Route::post('/live/{livePublicId}/join', [CommunicationAndGrowthApiController::class, 'joinLive'])->name('live.join');
+        Route::post('/live/{livePublicId}/chat', [CommunicationAndGrowthApiController::class, 'postLiveChat'])->name('live.chat');
+        Route::post('/live/{livePublicId}/end', [CommunicationAndGrowthApiController::class, 'endLive'])->name('live.end');
+
+        Route::post('/conversations/{conversationPublicId}/calls', [CommunicationAndGrowthApiController::class, 'initiateCall'])->name('calls.initiate');
+        Route::post('/calls/{callPublicId}/accept', [CommunicationAndGrowthApiController::class, 'acceptCall'])->name('calls.accept');
+        Route::post('/calls/{callPublicId}/decline', [CommunicationAndGrowthApiController::class, 'declineCall'])->name('calls.decline');
+        Route::post('/calls/{callPublicId}/end', [CommunicationAndGrowthApiController::class, 'endCall'])->name('calls.end');
+        Route::post('/calls/{callPublicId}/video-upgrade/request', [CommunicationAndGrowthApiController::class, 'requestVideoUpgrade'])->name('calls.video_request');
+        Route::post('/calls/{callPublicId}/video-upgrade/respond', [CommunicationAndGrowthApiController::class, 'respondVideoUpgrade'])->name('calls.video_respond');
+
+        Route::get('/referrals', [CommunicationAndGrowthApiController::class, 'referralDashboard'])->name('referrals.index');
+        Route::post('/referrals/claim', [CommunicationAndGrowthApiController::class, 'claimReferralCode'])->name('referrals.claim');
+
+        Route::get('/notifications', [CommunicationAndGrowthApiController::class, 'notifications'])->name('notifications.index');
+        Route::post('/notifications/{notificationPublicId}/read', [CommunicationAndGrowthApiController::class, 'markNotificationRead'])->name('notifications.read');
+        Route::post('/notifications/read-all', [CommunicationAndGrowthApiController::class, 'markAllNotificationsRead'])->name('notifications.read_all');
+
+        Route::get('/support/tickets', [CommunicationAndGrowthApiController::class, 'supportTickets'])->name('support.tickets.index');
+        Route::post('/support/tickets', [CommunicationAndGrowthApiController::class, 'createSupportTicket'])->name('support.tickets.store');
+        Route::get('/support/tickets/{ticketPublicId}', [CommunicationAndGrowthApiController::class, 'showSupportTicket'])->name('support.tickets.show');
+        Route::post('/support/tickets/{ticketPublicId}/replies', [CommunicationAndGrowthApiController::class, 'replySupportTicket'])->name('support.tickets.reply');
     });
 });
