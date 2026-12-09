@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, CheckCircle2, Lock, MessageSquare, Radio, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Lock, MessageSquare, Radio } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import type { SharedPageProps } from '@/types/platform';
 
@@ -17,40 +17,38 @@ export default function Home({ featuredCreators }: { featuredCreators: FeaturedC
         <PublicLayout>
             <div className="space-y-12">
                 <section className="cp-card p-8 sm:p-12">
-                    <div className="max-w-3xl space-y-6">
-                        <span className="cp-badge-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold">
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            <span>Verified Creator Subscription Platform</span>
-                        </span>
-                        <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
-                            Direct creator communities, weekly or monthly memberships, and live interaction.
+                    <div className="max-w-2xl space-y-5">
+                        <p className="text-sm font-medium cp-text-muted">{branding.app_name}</p>
+                        <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl leading-[1.12]">
+                            Direct memberships and live sessions with independent creators
                         </h1>
-                        <p className="text-base sm:text-lg cp-text-muted">
-                            Follow creators for free updates, subscribe for member-only posts and stories, unlock individual releases, message directly, and join live audio/video sessions on {branding.app_name}.
+                        <p className="text-base cp-text-muted leading-relaxed">
+                            Follow creators for free updates, subscribe weekly or monthly for member posts and stories,
+                            purchase individual releases, and join one-to-one chats or live broadcasts.
                         </p>
                         <div className="flex flex-wrap items-center gap-3 pt-2">
                             {auth.user ? (
                                 <Link
                                     href="/feed"
-                                    className="cp-btn-primary inline-flex min-h-[48px] items-center gap-2 rounded-[12px] px-6 text-base font-semibold"
+                                    className="cp-btn-primary inline-flex min-h-[44px] items-center gap-2 rounded-[10px] px-5 text-sm font-medium"
                                 >
-                                    <span>Continue to Feed</span>
-                                    <ArrowRight className="h-4 w-4" />
+                                    <span>Open feed</span>
+                                    <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
                                 </Link>
                             ) : (
                                 <>
                                     <Link
                                         href="/register"
-                                        className="cp-btn-primary inline-flex min-h-[48px] items-center gap-2 rounded-[12px] px-6 text-base font-semibold"
+                                        className="cp-btn-primary inline-flex min-h-[44px] items-center gap-2 rounded-[10px] px-5 text-sm font-medium"
                                     >
-                                        <span>Create Free Account</span>
-                                        <ArrowRight className="h-4 w-4" />
+                                        <span>Create free account</span>
+                                        <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
                                     </Link>
                                     <Link
                                         href="/discover"
-                                        className="cp-btn-secondary inline-flex min-h-[48px] items-center gap-2 rounded-[12px] px-6 text-base font-medium"
+                                        className="cp-btn-secondary inline-flex min-h-[44px] items-center gap-2 rounded-[10px] px-5 text-sm font-medium"
                                     >
-                                        <span>Explore Creators</span>
+                                        <span>Browse creators</span>
                                     </Link>
                                 </>
                             )}
@@ -59,29 +57,29 @@ export default function Home({ featuredCreators }: { featuredCreators: FeaturedC
                 </section>
 
                 <section aria-labelledby="capabilities-heading" className="space-y-4">
-                    <h2 id="capabilities-heading" className="text-xl font-bold">
-                        Clear access and transparent memberships
+                    <h2 id="capabilities-heading" className="text-lg font-semibold">
+                        How access works
                     </h2>
                     <div className="grid gap-4 sm:grid-cols-3">
                         <div className="cp-card p-6 space-y-2">
-                            <Lock className="h-5 w-5" style={{ color: 'var(--cp-link)' }} />
-                            <h3 className="font-semibold">Flexible Access Rules</h3>
+                            <Lock className="h-4 w-4 cp-text-muted" strokeWidth={1.5} />
+                            <h3 className="text-sm font-semibold">Clear memberships</h3>
                             <p className="text-sm cp-text-muted">
-                                Follow creators for free, choose weekly or monthly subscriptions with identical member benefits, or unlock individual pay-per-view releases.
+                                Follow for free, subscribe weekly or monthly with identical member access, or purchase individual posts.
                             </p>
                         </div>
                         <div className="cp-card p-6 space-y-2">
-                            <MessageSquare className="h-5 w-5" style={{ color: 'var(--cp-link)' }} />
-                            <h3 className="font-semibold">Direct Messaging</h3>
+                            <MessageSquare className="h-4 w-4 cp-text-muted" strokeWidth={1.5} />
+                            <h3 className="text-sm font-semibold">Direct messaging</h3>
                             <p className="text-sm cp-text-muted">
-                                Persistent one-to-one creator conversations with clear pricing disclosures and cross-device unread sync.
+                                Persistent one-to-one creator threads with upfront pricing and cross-device unread sync.
                             </p>
                         </div>
                         <div className="cp-card p-6 space-y-2">
-                            <Radio className="h-5 w-5" style={{ color: 'var(--cp-link)' }} />
-                            <h3 className="font-semibold">Live & Private Sessions</h3>
+                            <Radio className="h-4 w-4 cp-text-muted" strokeWidth={1.5} />
+                            <h3 className="text-sm font-semibold">Live and private calls</h3>
                             <p className="text-sm cp-text-muted">
-                                Real-time live broadcasts and private audio/video calls across Web, Android, and iOS.
+                                Scheduled or instant live broadcasts and free audio or video calls on web, Android, and iOS.
                             </p>
                         </div>
                     </div>
@@ -89,27 +87,31 @@ export default function Home({ featuredCreators }: { featuredCreators: FeaturedC
 
                 <section aria-labelledby="featured-creators-heading" className="space-y-4">
                     <div className="flex items-center justify-between">
-                        <h2 id="featured-creators-heading" className="text-xl font-bold">
-                            Featured Creators
+                        <h2 id="featured-creators-heading" className="text-lg font-semibold">
+                            Featured creators
                         </h2>
                         <Link href="/discover" className="text-sm font-medium cp-link">
-                            View directory
+                            View all
                         </Link>
                     </div>
                     {featuredCreators.length === 0 ? (
                         <div className="cp-card p-8 text-center space-y-2">
-                            <p className="font-medium">No featured creators published yet.</p>
+                            <p className="text-sm font-medium">No featured creators yet</p>
                             <p className="text-sm cp-text-muted">
-                                Approved public creator profiles will appear here once onboarded.
+                                Approved public creator profiles appear here once onboarded.
                             </p>
                         </div>
                     ) : (
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                             {featuredCreators.map((creator) => (
-                                <div key={creator.public_id} className="cp-card p-5 flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
+                                <Link
+                                    key={creator.public_id}
+                                    href={`/c/${creator.username}`}
+                                    className="cp-card p-5 flex items-center justify-between hover:opacity-90 transition-opacity"
+                                >
+                                    <div className="flex items-center gap-3 min-w-0">
                                         <div
-                                            className="flex h-11 w-11 items-center justify-center rounded-full font-bold"
+                                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium"
                                             style={{
                                                 backgroundColor: 'var(--cp-primary-subtle)',
                                                 color: 'var(--cp-link)',
@@ -117,21 +119,16 @@ export default function Home({ featuredCreators }: { featuredCreators: FeaturedC
                                         >
                                             {creator.display_name.slice(0, 1).toUpperCase()}
                                         </div>
-                                        <div>
-                                            <p className="font-semibold inline-flex items-center gap-1.5">
-                                                <span>{creator.display_name}</span>
-                                                <CheckCircle2 className="h-4 w-4" style={{ color: 'var(--cp-link)' }} />
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-medium inline-flex items-center gap-1.5 truncate">
+                                                <span className="truncate">{creator.display_name}</span>
+                                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--cp-link)' }} strokeWidth={1.5} />
                                             </p>
-                                            <p className="text-xs cp-text-muted">@{creator.username}</p>
+                                            <p className="text-xs cp-text-muted truncate">@{creator.username}</p>
                                         </div>
                                     </div>
-                                    <Link
-                                        href={`/login?redirect=/discover`}
-                                        className="cp-btn-secondary inline-flex min-h-[38px] items-center rounded-[10px] px-3 text-xs font-semibold"
-                                    >
-                                        Follow
-                                    </Link>
-                                </div>
+                                    <span className="text-xs font-medium cp-link shrink-0">View</span>
+                                </Link>
                             ))}
                         </div>
                     )}

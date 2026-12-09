@@ -76,6 +76,48 @@ class WorkspaceController extends Controller
         ]);
     }
 
+    public function creatorAudience(Request $request): Response
+    {
+        /** @var User $creator */
+        $creator = $request->user();
+        abort_unless($creator->isApprovedCreator(), 403, 'Audience requires an approved creator profile.');
+
+        $subscribers = \App\Domains\Subscription\Models\Subscription::query()
+            ->with(['fan:id,public_id,username,display_name', 'planVersion:id,interval,price_minor,currency'])
+            ->where('creator_user_id', $creator->id)
+            ->whereIn('status', ['active', 'grace', 'canceled_at_period_end'])
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get()
+            ->map(fn ($s): array => [
+                'public_id' => $s->public_id,
+                'fan_public_id' => $s->fan?->public_id,
+                'fan_username' => $s->fan?->username ?? 'fan',
+                'fan_display_name' => $s->fan?->display_name ?? 'Fan',
+                'interval' => $s->planVersion?->interval ?? 'monthly',
+                'status' => $s->status,
+                'paid_through_at_utc' => $s->paid_through_at_utc?->utc()->toIso8601String(),
+            ]);
+
+        $followers = DB::table('follows')
+            ->join('users', 'users.id', '=', 'follows.follower_user_id')
+            ->where('follows.creator_user_id', $creator->id)
+            ->orderByDesc('follows.created_at')
+            ->limit(100)
+            ->get(['users.public_id', 'users.username', 'users.display_name', 'follows.created_at'])
+            ->map(fn ($f): array => [
+                'public_id' => $f->public_id,
+                'username' => $f->username,
+                'display_name' => $f->display_name,
+                'followed_at_utc' => (string) $f->created_at,
+            ]);
+
+        return Inertia::render('Workspace/Audience', [
+            'subscribers' => $subscribers,
+            'followers' => $followers,
+        ]);
+    }
+
     public function showCreatorApplication(Request $request): Response
     {
         /** @var User $user */

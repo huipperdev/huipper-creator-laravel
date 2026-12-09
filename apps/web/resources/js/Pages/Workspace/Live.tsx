@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useForm } from '@inertiajs/react';
 import { Radio, Users } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { StatusChip } from '@/components/ui/FormField';
+import { AgoraLiveStage } from '@/components/realtime/AgoraLiveStage';
 
 interface LiveSessionItem {
     public_id: string;
@@ -22,14 +23,44 @@ export default function Live({
     canGoLive: boolean;
 }) {
     const form = useForm({ title: '', access_mode: 'public' });
+    const [activeStage, setActiveStage] = useState<{
+        title: string;
+        appId: string;
+        channelName: string;
+        rtcToken: string;
+        uid: string;
+        role: 'publisher' | 'subscriber';
+    } | null>(null);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.post('/live/start', { onSuccess: () => form.reset('title') });
     };
 
+    const joinStage = (session: LiveSessionItem) => {
+        setActiveStage({
+            title: session.title,
+            appId: 'agora_sandbox_app',
+            channelName: `live_${session.public_id.toLowerCase()}`,
+            rtcToken: '007sandbox_session_token',
+            uid: session.creator_username,
+            role: 'subscriber',
+        });
+    };
+
     return (
         <WorkspaceLayout title="Live Streams">
+            {activeStage && (
+                <AgoraLiveStage
+                    appId={activeStage.appId}
+                    channelName={activeStage.channelName}
+                    rtcToken={activeStage.rtcToken}
+                    uid={activeStage.uid}
+                    role={activeStage.role}
+                    title={activeStage.title}
+                    onLeave={() => setActiveStage(null)}
+                />
+            )}
             {canGoLive && (
                 <section className="cp-card p-5 space-y-3">
                     <h2 className="text-base font-semibold">Go Live (Agora RTC)</h2>
@@ -87,6 +118,13 @@ export default function Live({
                                         {s.viewer_count_current} watching
                                     </span>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={() => joinStage(s)}
+                                    className="cp-btn-primary w-full rounded-[8px] py-1.5 text-xs font-medium"
+                                >
+                                    Join Live Stage
+                                </button>
                             </article>
                         ))}
                     </div>

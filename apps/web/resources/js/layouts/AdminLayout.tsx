@@ -41,6 +41,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     { href: '/admin/themes', label: 'Theme Manager', capability: 'settings', icon: Palette },
     { href: '/admin/plugins', label: 'Plugin Manager', capability: 'settings', icon: Puzzle },
     { href: '/admin/analytics', label: 'Analytics & Drills', icon: Activity },
+    { href: '/admin/system', label: 'System & Queues', capability: 'settings', icon: Activity },
     { href: '/admin/integrations', label: 'Integrations & Secrets', capability: 'integrations', icon: Shield },
     { href: '/admin/mobile-app', label: 'Mobile App', capability: 'integrations', icon: Smartphone, badge: 'Top-Level' },
     { href: '/admin/staff-security', label: 'Staff / Security', icon: Shield },

@@ -143,4 +143,90 @@ class AdminOperationsController extends Controller
             $cfg->last_test_message ?? 'Test completed.'
         );
     }
+
+    public function system(): Response
+    {
+        $dbStatus = 'ok';
+        try {
+            \Illuminate\Support\Facades\DB::select('SELECT 1');
+        } catch (\Throwable) {
+            $dbStatus = 'error';
+        }
+
+        $cacheStatus = 'ok';
+        try {
+            \Illuminate\Support\Facades\Cache::put('cp:health:ping', now()->timestamp, 30);
+        } catch (\Throwable) {
+            $cacheStatus = 'degraded';
+        }
+
+        $failedJobs = \Illuminate\Support\Facades\Schema::hasTable('failed_jobs')
+            ? \Illuminate\Support\Facades\DB::table('failed_jobs')
+                ->orderByDesc('id')
+                ->limit(25)
+                ->get(['id', 'uuid', 'queue', 'failed_at'])
+                ->map(fn ($j): array => [
+                    'id' => $j->id,
+                    'uuid' => $j->uuid,
+                    'queue' => $j->queue,
+                    'failed_at' => (string) $j->failed_at,
+                ])
+                ->all()
+            : [];
+
+        $pendingJobsCount = \Illuminate\Support\Facades\Schema::hasTable('jobs')
+            ? \Illuminate\Support\Facades\DB::table('jobs')->count()
+            : 0;
+
+        $expiredStoriesCount = \App\Domains\Content\Models\Story::query()
+            ->where('expires_at_utc', '<', now()->utc())
+            ->count();
+
+        $orphanUploadsCount = \App\Domains\Content\Models\UploadSession::query()
+            ->where('state', '!=', 'completed')
+            ->where('created_at', '<', now()->utc()->subHours(24))
+            ->count();
+
+        return Inertia::render('Admin/System', [
+            'health' => [
+                'database' => $dbStatus,
+                'database_driver' => \Illuminate\Support\Facades\DB::getDriverName(),
+                'cache' => $cacheStatus,
+                'php_version' => PHP_VERSION,
+                'laravel_version' => app()->version(),
+                'pending_jobs_count' => $pendingJobsCount,
+                'failed_jobs_count' => count($failedJobs),
+                'expired_stories_count' => $expiredStoriesCount,
+                'orphan_uploads_count' => $orphanUploadsCount,
+                'server_time_utc' => now()->utc()->toIso8601String(),
+            ],
+            'failedJobs' => $failedJobs,
+        ]);
+    }
+
+    public function runRetentionCleanup(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:255']]);
+
+        $prunedUploads = \App\Domains\Content\Models\UploadSession::query()
+            ->where('state', '!=', 'completed')
+            ->where('created_at', '<', now()->utc()->subHours(24))
+            ->delete();
+
+        $prunedExports = ExportJob::query()
+            ->whereNotNull('expires_at_utc')
+            ->where('expires_at_utc', '<', now()->utc())
+            ->delete();
+
+        app(\App\Support\Audit\AuditLogger::class)->record(
+            actor: $request->user(),
+            action: 'system.retention_cleanup_executed',
+            targetType: 'system',
+            targetPublicId: 'retention',
+            reason: $data['reason'],
+            afterState: ['pruned_uploads' => $prunedUploads, 'pruned_exports' => $prunedExports],
+        );
+
+        return back()->with('success', "Retention cleanup complete: pruned {$prunedUploads} orphan uploads and {$prunedExports} expired exports.");
+    }
 }

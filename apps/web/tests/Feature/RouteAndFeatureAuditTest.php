@@ -37,7 +37,7 @@ class RouteAndFeatureAuditTest extends TestCase
 
         // 2. Fan Workspace surfaces
         $this->actingAs($fan);
-        foreach (['/feed', '/library', '/subscriptions', '/messages', '/live', '/referrals', '/notifications', '/support-center', '/creator/apply', '/settings'] as $path) {
+        foreach (['/feed', '/library', '/subscriptions', '/purchases', '/messages', '/live', '/referrals', '/notifications', '/support-center', '/creator/apply', '/settings'] as $path) {
             $this->get($path)->assertOk();
         }
         // Non-staff fan must be denied /admin
@@ -45,7 +45,7 @@ class RouteAndFeatureAuditTest extends TestCase
 
         // 3. Creator Studio & Earnings surfaces
         $this->actingAs($creator);
-        foreach (['/studio', '/studio/earnings'] as $path) {
+        foreach (['/studio', '/studio/audience', '/studio/earnings'] as $path) {
             $this->get($path)->assertOk();
         }
 
@@ -68,6 +68,7 @@ class RouteAndFeatureAuditTest extends TestCase
             '/admin/themes',
             '/admin/plugins',
             '/admin/analytics',
+            '/admin/system',
             '/admin/integrations',
             '/admin/mobile-app',
             '/admin/staff-security',

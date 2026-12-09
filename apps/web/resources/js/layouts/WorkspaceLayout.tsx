@@ -10,10 +10,12 @@ import {
     LogOut,
     MessageSquare,
     Radio,
+    Receipt,
     Settings,
     ShieldAlert,
     ShieldCheck,
     Sparkles,
+    Users,
 } from 'lucide-react';
 import { BrandThemeProvider } from '@/theme/ThemeProvider';
 import type { SharedPageProps } from '@/types/platform';
@@ -32,12 +34,14 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
         { href: '/live', label: 'Live', icon: Radio },
         { href: '/library', label: 'Library', icon: LayoutDashboard },
         { href: '/subscriptions', label: 'Subscriptions', icon: ShieldCheck },
+        { href: '/purchases', label: 'Purchases', icon: Receipt },
         { href: '/referrals', label: 'Referrals', icon: Gift },
         { href: '/notifications', label: 'Notifications', icon: Bell },
         { href: '/support-center', label: 'Support', icon: LifeBuoy },
         ...(isApprovedCreator
             ? [
                   { href: '/studio', label: 'Creator Studio', icon: Sparkles },
+                  { href: '/studio/audience', label: 'Audience', icon: Users },
                   { href: '/studio/earnings', label: 'Earnings & Payouts', icon: LayoutDashboard },
               ]
             : [{ href: '/creator/apply', label: 'Become Creator', icon: Sparkles }]),

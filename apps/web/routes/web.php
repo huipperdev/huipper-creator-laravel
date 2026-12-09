@@ -48,6 +48,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/creator/apply', [WorkspaceController::class, 'submitCreatorApplication'])->name('creator.apply.submit');
 
     Route::get('/studio', [WorkspaceController::class, 'studio'])->name('creator.studio');
+    Route::get('/studio/audience', [WorkspaceController::class, 'creatorAudience'])->name('creator.audience');
     Route::patch('/studio/profile', [WorkspaceController::class, 'updateCreatorProfile'])->name('creator.studio.profile');
     Route::post('/studio/media', [WorkspaceController::class, 'uploadStudioMedia'])->name('creator.studio.media');
     Route::post('/studio/posts', [WorkspaceController::class, 'storeStudioPost'])->name('creator.studio.posts');
@@ -55,6 +56,7 @@ Route::middleware('auth')->group(function (): void {
 
     // Phase 3: Fan Subscriptions, Web Checkout & Creator Earnings/Payouts
     Route::get('/subscriptions', [CommerceWebController::class, 'subscriptions'])->name('app.subscriptions');
+    Route::get('/purchases', [CommerceWebController::class, 'purchases'])->name('app.purchases');
     Route::post('/subscriptions/{subscriptionPublicId}/cancel', [CommerceWebController::class, 'cancelSubscription'])->name('app.subscriptions.cancel');
     Route::post('/checkout/start', [CommerceWebController::class, 'sandboxWebCheckout'])->name('app.checkout.start');
     Route::get('/studio/earnings', [CommerceWebController::class, 'creatorEarnings'])->name('creator.earnings');
@@ -175,6 +177,10 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/analytics/exports', [AdminOperationsController::class, 'generateExport'])->name('analytics.exports.store');
     Route::get('/analytics/exports/{exportJob:public_id}', [AdminOperationsController::class, 'downloadExport'])->name('analytics.exports.download');
     Route::post('/analytics/drills', [AdminOperationsController::class, 'runDrill'])->name('analytics.drills.run');
+    Route::middleware('staff:settings')->group(function (): void {
+        Route::get('/system', [AdminOperationsController::class, 'system'])->name('system.index');
+        Route::post('/system/retention-cleanup', [AdminOperationsController::class, 'runRetentionCleanup'])->name('system.retention');
+    });
 
     // Staff Permissions & Audit Read
     Route::get('/staff-security', [AdminConsoleController::class, 'staffSecurity'])->name('staff.index');

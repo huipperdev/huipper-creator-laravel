@@ -70,6 +70,40 @@ class CommerceWebController extends Controller
         ]);
     }
 
+    public function purchases(Request $request): Response
+    {
+        /** @var User $fan */
+        $fan = $request->user();
+
+        $orders = Order::query()
+            ->with('creator:id,public_id,username,display_name')
+            ->where('buyer_user_id', $fan->id)
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (Order $o): array => [
+                'public_id' => $o->public_id,
+                'creator_username' => $o->creator?->username ?? 'creator',
+                'creator_display_name' => $o->creator?->display_name ?? 'Creator',
+                'product_type' => $o->product_type,
+                'channel' => $o->channel,
+                'provider' => $o->provider,
+                'status' => $o->status,
+                'currency' => $o->currency,
+                'gross_formatted' => (new Money($o->gross_amount_minor, $o->currency))->formatted(),
+                'tax_formatted' => (new Money($o->tax_minor, $o->currency))->formatted(),
+                'refunded_formatted' => $o->refunded_amount_minor > 0
+                    ? (new Money($o->refunded_amount_minor, $o->currency))->formatted()
+                    : null,
+                'paid_at_utc' => $o->paid_at_utc?->utc()->toIso8601String(),
+                'created_at_utc' => $o->created_at?->utc()->toIso8601String(),
+            ]);
+
+        return Inertia::render('Workspace/Purchases', [
+            'orders' => $orders,
+        ]);
+    }
+
     public function cancelSubscription(Request $request, string $subscriptionPublicId): RedirectResponse
     {
         /** @var User $fan */

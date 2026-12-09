@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../bootstrap/bootstrap_models.dart';
 import '../../bootstrap/bootstrap_service.dart';
+import '../account/secondary_screens.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_models.dart';
 import '../commerce/commerce_screens.dart';
@@ -153,6 +154,15 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
         title: Text(widget.config.branding.appName),
         actions: [
           IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NotificationsScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.notifications_outlined),
+          ),
+          IconButton(
             tooltip: 'Sync dynamic branding config',
             onPressed: () =>
                 ref.read(bootstrapControllerProvider.notifier).refreshInForeground(),
@@ -202,6 +212,51 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
         Card(
           child: Column(
             children: [
+              ListTile(
+                leading: const Icon(Icons.notifications_outlined),
+                title: const Text('Notifications'),
+                subtitle: const Text('Cross-device inbox & unread alerts'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const NotificationsScreen(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.card_giftcard_outlined),
+                title: const Text('Referrals'),
+                subtitle: const Text('Share your code & track non-cash rewards'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ReferralsScreen(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.support_agent_outlined),
+                title: const Text('Help & Support Tickets'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SupportTicketsScreen(),
+                  ),
+                ),
+              ),
+              if (widget.user.isApprovedCreator) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.account_balance_wallet_outlined),
+                  title: const Text('Creator Earnings'),
+                  subtitle: const Text('Pending, available & reserve balances'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CreatorEarningsScreen(),
+                    ),
+                  ),
+                ),
+              ],
+              const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.devices_outlined),
                 title: const Text('Connected Devices'),

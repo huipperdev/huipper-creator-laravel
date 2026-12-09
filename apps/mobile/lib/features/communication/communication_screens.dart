@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'chat_thread_screen.dart';
 import 'communication_models.dart';
 import 'communication_repository.dart';
 
@@ -136,6 +137,11 @@ class _MessagesAndCallsHubViewState
                         trailing: c.unreadCount > 0
                             ? Badge(label: Text('${c.unreadCount}'))
                             : const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ChatThreadScreen(conversation: c),
+                          ),
+                        ),
                       ),
                     ),
                 ],
