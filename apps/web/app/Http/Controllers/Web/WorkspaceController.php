@@ -232,6 +232,11 @@ class WorkspaceController extends Controller
                 'profile_mode' => $cp?->profile_mode ?? 'free',
                 'message_policy' => $cp?->message_policy ?? 'free_eligible',
                 'call_policy' => $cp?->call_policy ?? 'off',
+                'location_label' => $cp?->location_label ?? '',
+                'location_visible' => (bool) ($cp?->location_visible ?? false),
+                'external_links_text' => collect($cp?->external_links ?? [])
+                    ->map(fn ($l) => ($l['label'] ?? 'Link').'|'.($l['url'] ?? ''))
+                    ->implode("\n"),
                 'followers_count' => $cp?->followers_count ?? 0,
                 'posts_count' => $cp?->posts_count ?? 0,
             ],
@@ -253,11 +258,32 @@ class WorkspaceController extends Controller
             'profile_mode' => ['required', 'string', 'in:free,subscription'],
             'message_policy' => ['required', 'string', 'in:off,free_eligible,subscribers_only,paid_sending'],
             'call_policy' => ['required', 'string', 'in:off,approved_contacts,subscribers_only'],
+            'location_label' => ['nullable', 'string', 'max:80'],
+            'location_visible' => ['nullable', 'boolean'],
+            'external_links_text' => ['nullable', 'string', 'max:1000'],
         ]);
 
         /** @var User $creator */
         $creator = $request->user();
         $this->creatorOnboarding->updateProfile($creator, $validated);
+
+        // Persist safe HTTPS external links & location visibility
+        $links = [];
+        foreach (preg_split('/\r\n|\r|\n/', (string) ($validated['external_links_text'] ?? '')) ?: [] as $line) {
+            $parts = array_map('trim', explode('|', $line, 2));
+            $label = $parts[0] ?? '';
+            $url = $parts[1] ?? ($parts[0] ?? '');
+            if ($url !== '' && str_starts_with(strtolower($url), 'https://')) {
+                $links[] = ['label' => $label !== '' && $label !== $url ? mb_substr($label, 0, 40) : 'Website', 'url' => $url];
+            }
+        }
+        if ($creator->creatorProfile !== null) {
+            $creator->creatorProfile->update([
+                'location_label' => $validated['location_label'] ?? null,
+                'location_visible' => (bool) ($validated['location_visible'] ?? false),
+                'external_links' => array_slice($links, 0, 5),
+            ]);
+        }
 
         return back()->with('success', 'Creator profile updated.');
     }
@@ -268,6 +294,7 @@ class WorkspaceController extends Controller
             'purpose' => ['required', 'string', 'in:post_image,post_video,story_photo,story_video,avatar,cover'],
             'file' => ['required', 'file', 'max:25600'],
             'alt_text' => ['nullable', 'string', 'max:300'],
+            'focal_json' => ['nullable', 'string', 'max:500'],
         ]);
 
         /** @var User $creator */
@@ -284,6 +311,18 @@ class WorkspaceController extends Controller
         ]);
         $this->mediaPipeline->writeChunk($creator, $session, $bytes);
         $asset = $this->mediaPipeline->finalizeSession($creator, $session, $validated['alt_text'] ?? null);
+
+        if (in_array($validated['purpose'], ['avatar', 'cover'], true) && $creator->creatorProfile !== null) {
+            $focal = json_decode((string) ($validated['focal_json'] ?? '{}'), true);
+            $currentMeta = is_array($creator->creatorProfile->crop_focal_metadata) ? $creator->creatorProfile->crop_focal_metadata : [];
+            if (is_array($focal)) {
+                $currentMeta[$validated['purpose']] = $focal;
+            }
+            $creator->creatorProfile->update([
+                $validated['purpose'] === 'avatar' ? 'avatar_media_id' : 'cover_media_id' => $asset->id,
+                'crop_focal_metadata' => $currentMeta,
+            ]);
+        }
 
         return back()->with('success', "Media uploaded and processed ({$asset->public_id}).");
     }
@@ -307,6 +346,40 @@ class WorkspaceController extends Controller
         $post = $this->postPublishing->savePost($creator, $validated);
 
         return back()->with('success', "Post saved with status [{$post->state}].");
+    }
+
+    public function updateStudioPost(Request $request, string $postPublicId): RedirectResponse
+    {
+        $validated = $request->validate([
+            'caption' => ['required', 'string', 'max:5000'],
+            'teaser_text' => ['nullable', 'string', 'max:220'],
+            'ppv_price_minor' => ['nullable', 'integer', 'min:100', 'max:100000'],
+        ]);
+
+        /** @var User $creator */
+        $creator = $request->user();
+        $post = Post::query()->where('public_id', $postPublicId)->firstOrFail();
+        $this->postPublishing->savePost($creator, array_merge([
+            'access_mode' => $post->access_mode,
+            'publish_action' => $post->state === 'draft' ? 'draft' : 'publish',
+        ], $validated), $post);
+
+        return back()->with('success', 'Post updated (new version recorded; existing buyer grants preserved).');
+    }
+
+    public function archiveOrDeleteStudioPost(Request $request, string $postPublicId): RedirectResponse
+    {
+        /** @var User $creator */
+        $creator = $request->user();
+        $post = Post::query()->where('public_id', $postPublicId)->firstOrFail();
+        $updated = $this->postPublishing->archiveOrDelete($creator, $post, $request->boolean('hard_delete', false));
+
+        return back()->with(
+            'success',
+            $updated->has_purchases
+                ? 'Sold post archived from new discovery while preserving paid buyer access.'
+                : "Post status updated to [{$updated->state}]."
+        );
     }
 
     public function storeStudioStory(Request $request): RedirectResponse
@@ -405,6 +478,24 @@ class WorkspaceController extends Controller
         return back()->with('success', 'Report submitted to our moderation team.');
     }
 
+    public function submitModerationAppeal(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'moderation_action_public_id' => ['required', 'string'],
+            'appeal_statement' => ['required', 'string', 'min:10', 'max:1500'],
+        ]);
+
+        /** @var User $appellant */
+        $appellant = $request->user();
+        $action = \App\Domains\ModerationSupport\Models\ModerationAction::query()
+            ->where('public_id', $validated['moderation_action_public_id'])
+            ->firstOrFail();
+
+        $this->moderationService->submitAppeal($appellant, $action, $validated['appeal_statement']);
+
+        return back()->with('success', 'Moderation appeal submitted for independent review.');
+    }
+
     public function blockUser(Request $request, string $userPublicId): RedirectResponse
     {
         /** @var User $actor */
@@ -413,6 +504,36 @@ class WorkspaceController extends Controller
         $this->socialGraph->blockUser($actor, $target, $request->input('reason'));
 
         return redirect()->route('app.feed')->with('success', "Blocked @{$target->username}.");
+    }
+
+    public function unblockUser(Request $request, string $userPublicId): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $target = User::query()->where('public_id', $userPublicId)->firstOrFail();
+        $this->socialGraph->unblockUser($actor, $target);
+
+        return back()->with('success', "Unblocked @{$target->username}.");
+    }
+
+    public function muteUser(Request $request, string $userPublicId): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $target = User::query()->where('public_id', $userPublicId)->firstOrFail();
+        $this->socialGraph->setMute($actor, $target, true);
+
+        return back()->with('success', "Muted @{$target->username}.");
+    }
+
+    public function unmuteUser(Request $request, string $userPublicId): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $target = User::query()->where('public_id', $userPublicId)->firstOrFail();
+        $this->socialGraph->setMute($actor, $target, false);
+
+        return back()->with('success', "Unmuted @{$target->username}.");
     }
 
     public function settings(Request $request): Response
@@ -435,8 +556,45 @@ class WorkspaceController extends Controller
             ])
             ->values();
 
+        $blockedUsers = DB::table('user_blocks')
+            ->join('users', 'users.id', '=', 'user_blocks.blocked_user_id')
+            ->where('user_blocks.blocker_user_id', $user->id)
+            ->orderByDesc('user_blocks.created_at')
+            ->get(['users.public_id', 'users.username', 'users.display_name'])
+            ->map(fn ($u): array => [
+                'public_id' => $u->public_id,
+                'username' => $u->username,
+                'display_name' => $u->display_name,
+            ])
+            ->values();
+
+        $mutedUsers = DB::table('user_mutes')
+            ->join('users', 'users.id', '=', 'user_mutes.muted_user_id')
+            ->where('user_mutes.muter_user_id', $user->id)
+            ->orderByDesc('user_mutes.created_at')
+            ->get(['users.public_id', 'users.username', 'users.display_name'])
+            ->map(fn ($u): array => [
+                'public_id' => $u->public_id,
+                'username' => $u->username,
+                'display_name' => $u->display_name,
+            ])
+            ->values();
+
+        $rawNotifPrefs = is_array($user->notification_preferences) ? $user->notification_preferences : [];
+
         return Inertia::render('Workspace/Settings', [
             'devices' => $devices,
+            'pendingEmail' => $user->pending_email,
+            'notificationPreferences' => [
+                'social_in_app' => (bool) ($rawNotifPrefs['social_in_app'] ?? true),
+                'social_email' => (bool) ($rawNotifPrefs['social_email'] ?? true),
+                'social_push' => (bool) ($rawNotifPrefs['social_push'] ?? true),
+                'messages_push' => (bool) ($rawNotifPrefs['messages_push'] ?? true),
+                'commerce_email' => (bool) ($rawNotifPrefs['commerce_email'] ?? true),
+                'marketing_email' => (bool) ($rawNotifPrefs['marketing_email'] ?? false),
+            ],
+            'blockedUsers' => $blockedUsers,
+            'mutedUsers' => $mutedUsers,
         ]);
     }
 
@@ -453,6 +611,138 @@ class WorkspaceController extends Controller
         $user->update($validated);
 
         return back()->with('success', 'Account preferences updated.');
+    }
+
+    public function updateNotificationPreferences(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'social_in_app' => ['required', 'boolean'],
+            'social_email' => ['required', 'boolean'],
+            'social_push' => ['required', 'boolean'],
+            'messages_push' => ['required', 'boolean'],
+            'commerce_email' => ['required', 'boolean'],
+            'marketing_email' => ['required', 'boolean'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $user->update(['notification_preferences' => $validated]);
+
+        return back()->with('success', 'Notification preferences saved.');
+    }
+
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(10)->mixedCase()->numbers()],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! \Illuminate\Support\Facades\Hash::check($validated['current_password'], $user->password)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        $user->update(['password' => $validated['password']]);
+
+        // Revoke other active web & mobile sessions while keeping current session active
+        $user->tokens()->delete();
+        UserDevice::query()
+            ->where('user_id', $user->id)
+            ->where(function ($q) use ($request): void {
+                $q->whereNull('web_session_id')->orWhere('web_session_id', '!=', $request->session()->getId());
+            })
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now()->utc(), 'push_token' => null]);
+
+        app(\App\Support\Audit\AuditLogger::class)->record(
+            actor: $user,
+            action: 'account.password_changed',
+            targetType: 'user',
+            targetPublicId: $user->public_id,
+            reason: 'Self-service password update',
+        );
+
+        return back()->with('success', 'Password updated and other signed-in devices revoked.');
+    }
+
+    public function requestEmailChange(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_email' => ['required', 'string', 'email', 'max:190'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! \Illuminate\Support\Facades\Hash::check($validated['current_password'], $user->password)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        $normalized = strtolower(trim($validated['new_email']));
+        if (User::query()->where('email_normalized', $normalized)->where('id', '!=', $user->id)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'new_email' => ['That email address is already in use.'],
+            ]);
+        }
+
+        $plainToken = \Illuminate\Support\Str::random(64);
+        $user->update([
+            'pending_email' => trim($validated['new_email']),
+            'pending_email_token_hash' => \Illuminate\Support\Facades\Hash::make($plainToken),
+            'pending_email_expires_at' => now()->utc()->addHours(24),
+        ]);
+
+        $confirmUrl = url("/settings/email/confirm/{$plainToken}");
+        try {
+            \Illuminate\Support\Facades\Mail::raw(
+                "Confirm your new email address:\n\n{$confirmUrl}",
+                fn ($msg) => $msg->to($validated['new_email'])->subject('Confirm your new email address')
+            );
+        } catch (\Throwable) {
+        }
+
+        return back()->with('success', 'Confirmation link sent to your new email address.');
+    }
+
+    public function confirmEmailChange(Request $request, string $token): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        if (
+            $user->pending_email === null
+            || $user->pending_email_token_hash === null
+            || $user->pending_email_expires_at === null
+            || $user->pending_email_expires_at->isPast()
+            || ! \Illuminate\Support\Facades\Hash::check($token, $user->pending_email_token_hash)
+        ) {
+            return redirect()->route('app.settings')->with('error', 'Email confirmation link is invalid or expired.');
+        }
+
+        $newEmail = $user->pending_email;
+        $user->update([
+            'email' => $newEmail,
+            'email_verified_at' => now()->utc(),
+            'account_state' => $user->account_state === 'unverified' ? 'active' : $user->account_state,
+            'pending_email' => null,
+            'pending_email_token_hash' => null,
+            'pending_email_expires_at' => null,
+        ]);
+
+        app(\App\Support\Audit\AuditLogger::class)->record(
+            actor: $user,
+            action: 'account.email_changed',
+            targetType: 'user',
+            targetPublicId: $user->public_id,
+            reason: 'Confirmed pending email change',
+        );
+
+        return redirect()->route('app.settings')->with('success', 'Email address updated and verified.');
     }
 
     public function revokeDevice(Request $request, string $devicePublicId): RedirectResponse

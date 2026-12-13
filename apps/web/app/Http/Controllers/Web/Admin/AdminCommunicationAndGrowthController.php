@@ -120,6 +120,7 @@ class AdminCommunicationAndGrowthController extends Controller
     public function supportAndCms(): Response
     {
         $this->engagement->ensureDefaultCmsPages();
+        $this->engagement->ensureDefaultEmailTemplates();
 
         $tickets = SupportTicket::query()
             ->with('user:id,username')
@@ -137,10 +138,53 @@ class AdminCommunicationAndGrowthController extends Controller
 
         $pages = CmsPage::query()->orderBy('slug')->get(['public_id', 'slug', 'title', 'body_markdown', 'version']);
 
+        $emailTemplates = \App\Domains\Engagement\Models\EmailTemplate::query()
+            ->orderBy('template_key')
+            ->get()
+            ->map(function ($tpl): array {
+                $preview = $this->engagement->renderBrandedEmail($tpl->template_key, [
+                    'display_name' => 'Alex Rivera',
+                    'creator_username' => 'nabila_beats',
+                    'amount_formatted' => '$9.99',
+                    'order_public_id' => '01JEXAMPLEORDER',
+                ]);
+
+                return [
+                    'template_key' => $tpl->template_key,
+                    'subject' => $tpl->subject,
+                    'body_html' => $tpl->body_html,
+                    'body_text' => $tpl->body_text,
+                    'preview_subject' => $preview['subject'],
+                    'preview_html' => $preview['body_html'],
+                ];
+            });
+
         return Inertia::render('Admin/SupportCms', [
             'tickets' => $tickets,
             'cmsPages' => $pages,
+            'emailTemplates' => $emailTemplates,
         ]);
+    }
+
+    public function updateEmailTemplate(Request $request, string $templateKey): RedirectResponse
+    {
+        $data = $request->validate([
+            'subject' => ['required', 'string', 'min:3', 'max:200'],
+            'body_html' => ['required', 'string', 'min:10'],
+            'body_text' => ['required', 'string', 'min:10'],
+            'reason' => ['required', 'string', 'min:5', 'max:255'],
+        ]);
+
+        $this->engagement->updateEmailTemplate(
+            admin: $request->user(),
+            templateKey: $templateKey,
+            subject: $data['subject'],
+            bodyHtml: $data['body_html'],
+            bodyText: $data['body_text'],
+            reason: $data['reason'],
+        );
+
+        return back()->with('success', "Branded email template [{$templateKey}] updated.");
     }
 
     public function updateTicket(Request $request, SupportTicket $ticket): RedirectResponse

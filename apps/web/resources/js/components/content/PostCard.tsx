@@ -146,6 +146,42 @@ export function PostCard({
                             Includes {post.media_summary.image_count} photo(s) / {post.media_summary.video_count} video(s)
                         </p>
                     )}
+                    <div className="pt-2 flex justify-center gap-2">
+                        {post.lock_reason === 'PPV_PURCHASE_REQUIRED' && post.ppv_price && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!isAuthenticated) {
+                                        router.visit(`/login?redirect=/posts/${post.public_id}`);
+                                        return;
+                                    }
+                                    if (
+                                        !window.confirm(
+                                            `Unlock this pay-per-view post from @${post.creator.username} for ${post.ppv_price?.formatted}? One-time non-recurring purchase.`
+                                        )
+                                    ) {
+                                        return;
+                                    }
+                                    router.post(
+                                        '/checkout/start',
+                                        { product_type: 'ppv_post', post_public_id: post.public_id },
+                                        { preserveScroll: true }
+                                    );
+                                }}
+                                className="cp-btn-primary rounded-[10px] px-4 py-2 text-xs font-semibold"
+                            >
+                                Unlock for {post.ppv_price.formatted}
+                            </button>
+                        )}
+                        {(post.lock_reason === 'SUBSCRIPTION_REQUIRED' || post.lock_reason === 'FOLLOWER_REQUIRED') && (
+                            <Link
+                                href={`/c/${post.creator.username}`}
+                                className="cp-btn-primary rounded-[10px] px-4 py-2 text-xs font-semibold"
+                            >
+                                {post.lock_reason === 'SUBSCRIPTION_REQUIRED' ? 'View Subscription Plans' : 'Visit Profile to Follow'}
+                            </Link>
+                        )}
+                    </div>
                 </div>
             )}
 

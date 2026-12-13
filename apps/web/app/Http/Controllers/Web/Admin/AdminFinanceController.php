@@ -73,13 +73,58 @@ class AdminFinanceController extends Controller
             ->limit(40)
             ->get();
 
+        $disputes = \App\Domains\Ledger\Models\Dispute::query()
+            ->with('order:id,public_id,product_type')
+            ->orderByDesc('id')
+            ->limit(40)
+            ->get()
+            ->map(fn ($d): array => [
+                'public_id' => $d->public_id,
+                'order_public_id' => $d->order?->public_id ?? 'order',
+                'provider' => $d->provider,
+                'provider_dispute_id' => $d->provider_dispute_id,
+                'amount_formatted' => (new Money($d->amount_minor, $d->currency))->formatted(),
+                'status' => $d->status,
+                'reason_code' => $d->reason_code,
+            ]);
+
         return Inertia::render('Admin/Commerce', [
             'gateways' => $gateways,
             'orders' => $orders,
             'subscriptions' => $subscriptions,
             'catalogMappings' => $catalogMappings,
+            'disputes' => $disputes,
             'trialBalance' => $this->ledger->trialBalance('USD'),
         ]);
+    }
+
+    public function openOrderDispute(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason_code' => ['required', 'string', 'min:3', 'max:80'],
+        ]);
+
+        $this->commerce->openDispute(
+            order: $order,
+            providerDisputeId: 'dp_'.strtolower(\Illuminate\Support\Str::random(14)),
+            reasonCode: $validated['reason_code'],
+        );
+
+        return back()->with('success', "Dispute opened and creator earnings moved to reserve for order {$order->public_id}.");
+    }
+
+    public function resolveDispute(Request $request, \App\Domains\Ledger\Models\Dispute $dispute): RedirectResponse
+    {
+        $validated = $request->validate([
+            'outcome' => ['required', 'string', 'in:won,lost'],
+            'reason' => ['required', 'string', 'min:5', 'max:300'],
+        ]);
+
+        /** @var User $admin */
+        $admin = $request->user();
+        $this->commerce->resolveDispute($admin, $dispute, $validated['outcome'], $validated['reason']);
+
+        return back()->with('success', "Dispute {$dispute->public_id} resolved as [{$validated['outcome']}].");
     }
 
     public function toggleGateway(Request $request, PaymentGateway $gateway): RedirectResponse

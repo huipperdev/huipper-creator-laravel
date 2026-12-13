@@ -40,17 +40,58 @@ interface CatalogRow {
     readiness_state: string;
 }
 
+interface DisputeRow {
+    public_id: string;
+    order_public_id: string;
+    provider: string;
+    provider_dispute_id: string;
+    amount_formatted: string;
+    status: string;
+    reason_code: string;
+}
+
 export default function Commerce({
     gateways,
     orders,
     catalogMappings,
+    disputes = [],
     trialBalance,
 }: {
     gateways: GatewayRow[];
     orders: OrderRow[];
     catalogMappings: CatalogRow[];
+    disputes?: DisputeRow[];
     trialBalance: TrialBalance;
 }) {
+    const promptPartialRefund = (order: OrderRow) => {
+        const remainingMinor = order.gross_minor - order.refunded_minor;
+        const defaultDollars = (remainingMinor / 100).toFixed(2);
+        const input = window.prompt(
+            `Enter refund amount in USD (max $${defaultDollars}):`,
+            defaultDollars,
+        );
+        if (!input) return;
+        const minor = Math.round((parseFloat(input) || 0) * 100);
+        if (minor <= 0 || minor > remainingMinor) return;
+        const reason = window.prompt('Mandatory audit reason for refund:', 'Admin verified partial/full refund');
+        if (!reason) return;
+        router.post(`/admin/commerce/orders/${order.public_id}/refund`, {
+            amount_minor: minor,
+            reason,
+            revoke_entitlement: minor >= remainingMinor,
+        });
+    };
+
+    const resolveDispute = (disputePublicId: string, outcome: 'won' | 'lost') => {
+        const reason =
+            window.prompt(`Audit reason for marking dispute ${outcome.toUpperCase()}:`, `Provider dispute ${outcome}`) ??
+            `Provider dispute ${outcome}`;
+        router.post(`/admin/commerce/disputes/${disputePublicId}/resolve`, {
+            outcome,
+            reason,
+        });
+    };
+
     return (
         <AdminLayout title="Commerce, Gateways & Double-Entry Ledger">
             <div className="space-y-6">
@@ -137,6 +178,57 @@ export default function Commerce({
                     </div>
                 </section>
 
+                {/* Chargebacks & Disputes Queue */}
+                <section className="cp-card p-6 space-y-4">
+                    <h2 className="text-base font-bold">Chargebacks & Disputes Reserve Queue ({disputes.length})</h2>
+                    <div className="divide-y text-sm">
+                        {disputes.length === 0 ? (
+                            <p className="text-xs cp-text-muted">No active or historical payment disputes.</p>
+                        ) : (
+                            disputes.map((d) => (
+                                <div key={d.public_id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <p className="font-semibold">
+                                            Dispute {d.provider_dispute_id} ({d.amount_formatted})
+                                        </p>
+                                        <p className="text-xs cp-text-muted">
+                                            Order: {d.order_public_id} • {d.provider} • Reason: {d.reason_code}
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <StatusChip
+                                            label={d.status}
+                                            tone={
+                                                d.status === 'won'
+                                                    ? 'success'
+                                                    : d.status === 'lost'
+                                                      ? 'error'
+                                                      : 'warning'
+                                            }
+                                        />
+                                        {d.status === 'open' && (
+                                            <>
+                                                <Button
+                                                    variant="secondary"
+                                                    onClick={() => resolveDispute(d.public_id, 'won')}
+                                                >
+                                                    Mark Won
+                                                </Button>
+                                                <Button
+                                                    variant="destructive"
+                                                    onClick={() => resolveDispute(d.public_id, 'lost')}
+                                                >
+                                                    Mark Lost
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </section>
+
                 <section className="cp-card p-6 space-y-4">
                     <h2 className="text-base font-bold">Recent Orders & Verified Refunds</h2>
                     <div className="divide-y text-sm">
@@ -153,19 +245,36 @@ export default function Commerce({
                                             {o.gross_formatted} • {o.provider} • {o.status}
                                         </p>
                                     </div>
-                                    {o.status === 'paid' && (
-                                        <Button
-                                            variant="destructive"
-                                            onClick={() =>
-                                                router.post(`/admin/commerce/orders/${o.public_id}/refund`, {
-                                                    amount_minor: o.gross_minor - o.refunded_minor,
-                                                    reason: 'Admin verified full refund',
-                                                    revoke_entitlement: true,
-                                                })
-                                            }
-                                        >
-                                            Issue Full Refund
-                                        </Button>
+                                    {(o.status === 'paid' || o.status === 'partially_refunded') && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button variant="secondary" onClick={() => promptPartialRefund(o)}>
+                                                Partial Refund
+                                            </Button>
+                                            {o.status === 'paid' && (
+                                                <Button
+                                                    variant="secondary"
+                                                    onClick={() =>
+                                                        router.post(`/admin/commerce/orders/${o.public_id}/dispute`, {
+                                                            reason_code: 'fraudulent',
+                                                        })
+                                                    }
+                                                >
+                                                    Record Dispute
+                                                </Button>
+                                            )}
+                                            <Button
+                                                variant="destructive"
+                                                onClick={() =>
+                                                    router.post(`/admin/commerce/orders/${o.public_id}/refund`, {
+                                                        amount_minor: o.gross_minor - o.refunded_minor,
+                                                        reason: 'Admin verified full refund',
+                                                        revoke_entitlement: true,
+                                                    })
+                                                }
+                                            >
+                                                Full Refund
+                                            </Button>
+                                        </div>
                                     )}
                                 </div>
                             ))

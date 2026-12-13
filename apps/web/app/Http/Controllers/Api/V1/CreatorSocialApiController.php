@@ -324,6 +324,27 @@ class CreatorSocialApiController extends Controller
         ], 201);
     }
 
+    public function submitAppeal(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'moderation_action_public_id' => ['required', 'string'],
+            'appeal_statement' => ['required', 'string', 'min:10', 'max:1500'],
+        ]);
+
+        /** @var User $appellant */
+        $appellant = $request->user();
+        $action = \App\Domains\ModerationSupport\Models\ModerationAction::query()
+            ->where('public_id', $validated['moderation_action_public_id'])
+            ->firstOrFail();
+
+        $appeal = $this->moderationService->submitAppeal($appellant, $action, $validated['appeal_statement']);
+
+        return ApiResponse::success([
+            'appeal_public_id' => $appeal->public_id,
+            'status' => $appeal->status,
+        ], 201);
+    }
+
     private function resolveOptionalViewer(Request $request): ?User
     {
         if ($request->bearerToken() !== null) {

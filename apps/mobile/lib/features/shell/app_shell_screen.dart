@@ -7,6 +7,7 @@ import '../auth/auth_controller.dart';
 import '../auth/auth_models.dart';
 import '../commerce/commerce_screens.dart';
 import '../communication/communication_screens.dart';
+import '../content/creator_and_post_detail_screens.dart';
 import '../content/feed_discover_views.dart';
 
 class AppShellScreen extends ConsumerStatefulWidget {
@@ -213,6 +214,17 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
           child: Column(
             children: [
               ListTile(
+                leading: const Icon(Icons.bookmark_border),
+                title: const Text('Saved Posts'),
+                subtitle: const Text('Bookmarked teasers & unlocked posts'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const BookmarksScreen(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
                 leading: const Icon(Icons.notifications_outlined),
                 title: const Text('Notifications'),
                 subtitle: const Text('Cross-device inbox & unread alerts'),
@@ -252,6 +264,18 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const CreatorEarningsScreen(),
+                    ),
+                  ),
+                ),
+              ] else ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.auto_awesome_outlined),
+                  title: const Text('Become a Creator'),
+                  subtitle: const Text('Apply for a creator profile'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CreatorApplyScreen(),
                     ),
                   ),
                 ),

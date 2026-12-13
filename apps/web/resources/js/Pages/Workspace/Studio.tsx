@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Link, useForm } from '@inertiajs/react';
-import { Upload } from 'lucide-react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { Crop, Eye, Upload } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { Button } from '@/components/ui/Button';
 import { FormField, StatusChip } from '@/components/ui/FormField';
+import { ImageCropperModal } from '@/components/ui/ImageCropperModal';
 import type { SerializedPost } from '@/components/content/PostCard';
 
 interface StudioProfile {
@@ -15,6 +16,9 @@ interface StudioProfile {
     profile_mode: 'free' | 'subscription';
     message_policy: 'off' | 'free_eligible' | 'subscribers_only' | 'paid_sending';
     call_policy: 'off' | 'approved_contacts' | 'subscribers_only';
+    location_label?: string;
+    location_visible?: boolean;
+    external_links_text?: string;
     followers_count: number;
     posts_count: number;
 }
@@ -52,6 +56,7 @@ export default function Studio({
     categories?: Array<{ public_id: string; name: string }>;
 }) {
     const [tab, setTab] = useState<'compose' | 'stories' | 'profile'>('compose');
+    const [cropTarget, setCropTarget] = useState<{ file: File; aspect: 'square' | 'cover' } | null>(null);
 
     const uploadForm = useForm<{ purpose: string; file: File | null; alt_text: string }>({
         purpose: 'post_image',
@@ -86,7 +91,48 @@ export default function Studio({
         profile_mode: profile.profile_mode,
         message_policy: profile.message_policy,
         call_policy: profile.call_policy,
+        location_label: profile.location_label ?? '',
+        location_visible: Boolean(profile.location_visible),
+        external_links_text: profile.external_links_text ?? '',
     });
+
+    const uploadCroppedAsset = (
+        croppedFile: File,
+        aspect: 'square' | 'cover',
+        focalMeta: { zoom: number; offsetX: number; offsetY: number }
+    ) => {
+        setCropTarget(null);
+        router.post(
+            '/studio/media',
+            {
+                purpose: aspect === 'square' ? 'avatar' : 'cover',
+                file: croppedFile,
+                focal_json: JSON.stringify(focalMeta),
+            },
+            { forceFormData: true }
+        );
+    };
+
+    const editStudioPost = (p: SerializedPost) => {
+        const nextCaption = window.prompt('Edit post caption:', p.caption ?? '');
+        if (!nextCaption || !nextCaption.trim()) return;
+        router.patch(`/studio/posts/${p.public_id}`, {
+            caption: nextCaption.trim(),
+            teaser_text: p.teaser_text,
+            ppv_price_minor: p.ppv_price?.amount_minor ?? null,
+        });
+    };
+
+    const archiveStudioPost = (p: SerializedPost) => {
+        if (
+            !window.confirm(
+                'Archive this post? Sold posts stop new discovery/sales while preserving existing buyer access.'
+            )
+        ) {
+            return;
+        }
+        router.delete(`/studio/posts/${p.public_id}`);
+    };
 
     const toggleMediaAttachment = (publicId: string) => {
         const exists = postForm.data.media_public_ids.includes(publicId);
@@ -325,7 +371,7 @@ export default function Studio({
                             <h3 className="text-base font-bold">Recent Studio Posts</h3>
                             <div className="divide-y">
                                 {posts.map((p) => (
-                                    <div key={p.public_id} className="py-3 flex items-center justify-between gap-3 text-sm">
+                                <div key={p.public_id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
                                         <div>
                                             <p className="font-medium truncate max-w-md">
                                                 {p.caption ?? p.teaser_text ?? p.public_id}
@@ -334,7 +380,32 @@ export default function Studio({
                                                 {p.access_mode} • {p.counts.likes} likes • {p.counts.comments} comments
                                             </p>
                                         </div>
-                                        <StatusChip label={p.state} tone={p.state === 'published' ? 'success' : 'warning'} />
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Link
+                                                href={`/posts/${p.public_id}?preview_as_fan=1`}
+                                                className="cp-btn-secondary inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1 text-xs"
+                                            >
+                                                <Eye className="h-3.5 w-3.5" />
+                                                <span>Preview as Fan</span>
+                                            </Link>
+                                            <button
+                                                type="button"
+                                                onClick={() => editStudioPost(p)}
+                                                className="cp-btn-secondary rounded-[8px] px-2.5 py-1 text-xs"
+                                            >
+                                                Edit
+                                            </button>
+                                            {p.state !== 'archived' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => archiveStudioPost(p)}
+                                                    className="cp-btn-secondary rounded-[8px] px-2.5 py-1 text-xs"
+                                                >
+                                                    Archive
+                                                </button>
+                                            )}
+                                            <StatusChip label={p.state} tone={p.state === 'published' ? 'success' : 'warning'} />
+                                        </div>
                                     </div>
                                 ))}
                             </div>
@@ -439,6 +510,38 @@ export default function Studio({
                         className="cp-card p-6 space-y-4"
                     >
                         <h3 className="text-base font-bold">Creator Profile & Policies</h3>
+                        <div className="grid gap-4 sm:grid-cols-2 rounded-[12px] border p-4" style={{ borderColor: 'var(--cp-border)' }}>
+                            <FormField id="cp_avatar_crop" label="Avatar Photo (1:1 Interactive Crop)">
+                                <div className="flex items-center gap-2">
+                                    <Crop className="h-4 w-4 shrink-0 cp-text-muted" />
+                                    <input
+                                        id="cp_avatar_crop"
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={(e) => {
+                                            const f = e.target.files?.[0];
+                                            if (f) setCropTarget({ file: f, aspect: 'square' });
+                                        }}
+                                        className="cp-input text-xs"
+                                    />
+                                </div>
+                            </FormField>
+                            <FormField id="cp_cover_crop" label="Cover Banner (16:9 Focal Crop)">
+                                <div className="flex items-center gap-2">
+                                    <Crop className="h-4 w-4 shrink-0 cp-text-muted" />
+                                    <input
+                                        id="cp_cover_crop"
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={(e) => {
+                                            const f = e.target.files?.[0];
+                                            if (f) setCropTarget({ file: f, aspect: 'cover' });
+                                        }}
+                                        className="cp-input text-xs"
+                                    />
+                                </div>
+                            </FormField>
+                        </div>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <FormField id="cp_name" label="Display name" required error={profileForm.errors.display_name}>
                                 <input
@@ -533,10 +636,57 @@ export default function Studio({
                             </FormField>
                         </div>
 
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FormField id="cp_loc" label="Location label (optional)">
+                                <input
+                                    id="cp_loc"
+                                    type="text"
+                                    value={profileForm.data.location_label}
+                                    onChange={(e) => profileForm.setData('location_label', e.target.value)}
+                                    placeholder="e.g. Dhaka, BD"
+                                    className="cp-input"
+                                />
+                            </FormField>
+                            <label className="flex items-center gap-2.5 pt-6 text-sm cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={profileForm.data.location_visible}
+                                    onChange={(e) => profileForm.setData('location_visible', e.target.checked)}
+                                    className="h-4 w-4"
+                                />
+                                <span>Display location on public profile</span>
+                            </label>
+                        </div>
+
+                        <FormField
+                            id="cp_links"
+                            label="External links (one per line: Label|https://example.com)"
+                        >
+                            <textarea
+                                id="cp_links"
+                                rows={2}
+                                value={profileForm.data.external_links_text}
+                                onChange={(e) => profileForm.setData('external_links_text', e.target.value)}
+                                placeholder="Portfolio|https://example.com"
+                                className="cp-input font-mono text-xs"
+                            />
+                        </FormField>
+
                         <Button type="submit" loading={profileForm.processing}>
                             Save Profile Changes
                         </Button>
                     </form>
+                )}
+
+                {cropTarget && (
+                    <ImageCropperModal
+                        file={cropTarget.file}
+                        aspect={cropTarget.aspect}
+                        onCancel={() => setCropTarget(null)}
+                        onConfirm={(croppedFile, focalMeta) =>
+                            uploadCroppedAsset(croppedFile, cropTarget.aspect, focalMeta)
+                        }
+                    />
                 )}
             </div>
         </WorkspaceLayout>

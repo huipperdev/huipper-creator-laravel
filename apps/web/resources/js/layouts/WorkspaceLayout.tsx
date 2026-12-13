@@ -131,16 +131,25 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
                         {user && !user.email_verified && (
                             <div
                                 role="alert"
-                                className="cp-card flex items-start gap-3 p-4 text-sm"
+                                className="cp-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
                                 style={{ borderColor: 'var(--cp-warning)' }}
                             >
-                                <ShieldAlert className="h-5 w-5 shrink-0" style={{ color: 'var(--cp-warning)' }} />
-                                <div>
-                                    <p className="font-semibold">Verify your email address</p>
-                                    <p className="cp-text-muted text-xs mt-0.5">
-                                        Check your inbox to verify {user.email} before subscribing or messaging creators.
-                                    </p>
+                                <div className="flex items-start gap-3">
+                                    <ShieldAlert className="h-5 w-5 shrink-0" style={{ color: 'var(--cp-warning)' }} />
+                                    <div>
+                                        <p className="font-semibold">Verify your email address</p>
+                                        <p className="cp-text-muted text-xs mt-0.5">
+                                            Check your inbox to verify {user.email} before subscribing or messaging creators.
+                                        </p>
+                                    </div>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={() => router.post('/email/verification-notification')}
+                                    className="cp-btn-secondary rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                                >
+                                    Resend verification email
+                                </button>
                             </div>
                         )}
 

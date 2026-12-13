@@ -688,4 +688,110 @@ final readonly class CommerceCheckoutAndBillingService
             return $dispute;
         });
     }
+
+    /**
+     * PRD Section 14 & 23: Resolves an open chargeback/dispute as 'won' (releases creator reserve)
+     * or 'lost' (reverses reserve + platform revenue against provider clearing and revokes entitlement).
+     */
+    public function resolveDispute(User $admin, Dispute $dispute, string $outcome, string $reason): Dispute
+    {
+        if (! $admin->hasStaffCapability('finance')) {
+            throw new AuthorizationException('Staff finance capability is required to resolve disputes.');
+        }
+
+        if (! in_array($outcome, ['won', 'lost'], true)) {
+            throw ValidationException::withMessages(['outcome' => ['Dispute outcome must be won or lost.']]);
+        }
+
+        return DB::transaction(function () use ($admin, $dispute, $outcome, $reason): Dispute {
+            $lockedDispute = Dispute::query()->where('id', $dispute->id)->lockForUpdate()->firstOrFail();
+            if ($lockedDispute->status !== 'open') {
+                return $lockedDispute;
+            }
+
+            $lockedOrder = Order::query()->where('id', $lockedDispute->order_id)->lockForUpdate()->firstOrFail();
+
+            if ($outcome === 'won') {
+                $destAccount = $lockedOrder->settled_at_utc === null
+                    ? 'creator_pending_liability'
+                    : 'creator_available_liability';
+
+                if ($lockedOrder->creator_net_minor > 0) {
+                    $this->ledger->postBalancedEntry(
+                        currency: $lockedOrder->currency,
+                        entryType: 'dispute_won_release',
+                        referenceType: 'dispute',
+                        referenceId: $lockedDispute->id,
+                        description: "Released reserve after winning dispute {$lockedDispute->provider_dispute_id}",
+                        lines: [
+                            ['account_code' => 'creator_reserve_liability', 'owner_user_id' => $lockedOrder->creator_user_id, 'debit_minor' => $lockedOrder->creator_net_minor],
+                            ['account_code' => $destAccount, 'owner_user_id' => $lockedOrder->creator_user_id, 'credit_minor' => $lockedOrder->creator_net_minor],
+                        ],
+                        actor: $admin,
+                    );
+                }
+
+                $lockedOrder->update(['status' => 'paid']);
+            } else {
+                $creatorReversal = min($lockedDispute->amount_minor, $lockedOrder->creator_net_minor);
+                $platformReversal = $lockedDispute->amount_minor - $creatorReversal;
+
+                $this->ledger->postBalancedEntry(
+                    currency: $lockedOrder->currency,
+                    entryType: 'dispute_lost_reversal',
+                    referenceType: 'dispute',
+                    referenceId: $lockedDispute->id,
+                    description: "Chargeback loss reversal for dispute {$lockedDispute->provider_dispute_id}",
+                    lines: [
+                        ['account_code' => 'creator_reserve_liability', 'owner_user_id' => $lockedOrder->creator_user_id, 'debit_minor' => $creatorReversal],
+                        ['account_code' => 'platform_revenue', 'owner_user_id' => null, 'debit_minor' => $platformReversal],
+                        ['account_code' => 'provider_clearing', 'owner_user_id' => null, 'credit_minor' => $lockedDispute->amount_minor],
+                    ],
+                    actor: $admin,
+                );
+
+                $lockedOrder->update([
+                    'status' => 'refunded',
+                    'refunded_amount_minor' => $lockedOrder->gross_amount_minor,
+                ]);
+
+                if ($lockedOrder->product_type === 'ppv_post') {
+                    Entitlement::query()
+                        ->where('user_id', $lockedOrder->buyer_user_id)
+                        ->where('scope_type', 'post')
+                        ->where('scope_id', $lockedOrder->product_ref_id)
+                        ->update(['status' => 'revoked', 'revoked_at_utc' => now()->utc(), 'revoke_reason' => 'Dispute lost: '.$reason]);
+                } elseif ($lockedOrder->product_type === 'subscription') {
+                    Entitlement::query()
+                        ->where('user_id', $lockedOrder->buyer_user_id)
+                        ->where('creator_user_id', $lockedOrder->creator_user_id)
+                        ->where('grant_type', 'subscription')
+                        ->whereIn('status', ['active', 'grace'])
+                        ->update(['status' => 'revoked', 'revoked_at_utc' => now()->utc(), 'revoke_reason' => 'Dispute lost: '.$reason]);
+
+                    Subscription::query()
+                        ->where('fan_user_id', $lockedOrder->buyer_user_id)
+                        ->where('creator_user_id', $lockedOrder->creator_user_id)
+                        ->whereIn('status', ['active', 'grace', 'canceled_at_period_end'])
+                        ->update(['status' => 'revoked']);
+                }
+            }
+
+            $lockedDispute->update([
+                'status' => $outcome,
+                'resolved_at_utc' => now()->utc(),
+            ]);
+
+            $this->auditLogger->record(
+                actor: $admin,
+                action: "finance.dispute_{$outcome}",
+                targetType: 'dispute',
+                targetPublicId: $lockedDispute->public_id,
+                reason: $reason,
+                afterState: ['order_public_id' => $lockedOrder->public_id, 'status' => $outcome],
+            );
+
+            return $lockedDispute->fresh() ?? $lockedDispute;
+        });
+    }
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { KeyRound, Laptop, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { Bell, KeyRound, Laptop, Lock, Mail, ShieldBan, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { Button } from '@/components/ui/Button';
 import { FormField, StatusChip } from '@/components/ui/FormField';
@@ -16,7 +16,41 @@ interface ConnectedDeviceItem {
     is_current: boolean;
 }
 
-export default function Settings({ devices }: { devices: ConnectedDeviceItem[] }) {
+interface ManagedAccountItem {
+    public_id: string;
+    username: string;
+    display_name: string;
+}
+
+interface NotificationPrefs {
+    social_in_app: boolean;
+    social_email: boolean;
+    social_push: boolean;
+    messages_push: boolean;
+    commerce_email: boolean;
+    marketing_email: boolean;
+}
+
+export default function Settings({
+    devices,
+    pendingEmail = null,
+    notificationPreferences = {
+        social_in_app: true,
+        social_email: true,
+        social_push: true,
+        messages_push: true,
+        commerce_email: true,
+        marketing_email: false,
+    },
+    blockedUsers = [],
+    mutedUsers = [],
+}: {
+    devices: ConnectedDeviceItem[];
+    pendingEmail?: string | null;
+    notificationPreferences?: NotificationPrefs;
+    blockedUsers?: ManagedAccountItem[];
+    mutedUsers?: ManagedAccountItem[];
+}) {
     const { auth, flash } = usePage<SharedPageProps>().props;
     const { setMode } = useBrandTheme();
     const user = auth.user!;
@@ -27,6 +61,19 @@ export default function Settings({ devices }: { devices: ConnectedDeviceItem[] }
         presence_visible: user.presence_visible,
     });
 
+    const passwordForm = useForm({
+        current_password: '',
+        password: '',
+        password_confirmation: '',
+    });
+
+    const emailForm = useForm({
+        current_password: '',
+        new_email: '',
+    });
+
+    const notifForm = useForm<NotificationPrefs>(notificationPreferences);
+
     const mfaConfirmForm = useForm({ code: '' });
     const stepUpForm = useForm({ password: '', mfa_code: '' });
     const deletionForm = useForm({ current_password: '', reason: '' });
@@ -36,6 +83,25 @@ export default function Settings({ devices }: { devices: ConnectedDeviceItem[] }
         e.preventDefault();
         setMode(prefForm.data.theme_preference);
         prefForm.patch('/settings/preferences');
+    };
+
+    const submitPassword = (e: React.FormEvent) => {
+        e.preventDefault();
+        passwordForm.post('/settings/password', {
+            onSuccess: () => passwordForm.reset(),
+        });
+    };
+
+    const submitEmailChange = (e: React.FormEvent) => {
+        e.preventDefault();
+        emailForm.post('/settings/email', {
+            onSuccess: () => emailForm.reset(),
+        });
+    };
+
+    const submitNotifications = (e: React.FormEvent) => {
+        e.preventDefault();
+        notifForm.patch('/settings/notifications');
     };
 
     return (
@@ -93,6 +159,208 @@ export default function Settings({ devices }: { devices: ConnectedDeviceItem[] }
                             Save Preferences
                         </Button>
                     </form>
+                </section>
+
+                {/* Change Password & Email */}
+                <div className="grid gap-6 md:grid-cols-2">
+                    <section className="cp-card p-6 space-y-4">
+                        <div className="flex items-center gap-2">
+                            <Lock className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
+                            <h2 className="text-lg font-bold">Change Password</h2>
+                        </div>
+                        <form onSubmit={submitPassword} className="space-y-3">
+                            <FormField
+                                id="current_pw"
+                                label="Current password"
+                                required
+                                error={passwordForm.errors.current_password}
+                            >
+                                <input
+                                    id="current_pw"
+                                    type="password"
+                                    value={passwordForm.data.current_password}
+                                    onChange={(e) => passwordForm.setData('current_password', e.target.value)}
+                                    className="cp-input"
+                                    required
+                                />
+                            </FormField>
+                            <FormField
+                                id="new_pw"
+                                label="New password (min 10 chars)"
+                                required
+                                error={passwordForm.errors.password}
+                            >
+                                <input
+                                    id="new_pw"
+                                    type="password"
+                                    value={passwordForm.data.password}
+                                    onChange={(e) => passwordForm.setData('password', e.target.value)}
+                                    className="cp-input"
+                                    required
+                                />
+                            </FormField>
+                            <FormField
+                                id="confirm_pw"
+                                label="Confirm new password"
+                                required
+                                error={passwordForm.errors.password_confirmation}
+                            >
+                                <input
+                                    id="confirm_pw"
+                                    type="password"
+                                    value={passwordForm.data.password_confirmation}
+                                    onChange={(e) => passwordForm.setData('password_confirmation', e.target.value)}
+                                    className="cp-input"
+                                    required
+                                />
+                            </FormField>
+                            <Button type="submit" loading={passwordForm.processing}>
+                                Update Password
+                            </Button>
+                        </form>
+                    </section>
+
+                    <section className="cp-card p-6 space-y-4">
+                        <div className="flex items-center gap-2">
+                            <Mail className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
+                            <h2 className="text-lg font-bold">Email Address</h2>
+                        </div>
+                        <p className="text-xs cp-text-muted">
+                            Current email: <strong>{user.email}</strong>
+                            {pendingEmail && (
+                                <span className="block mt-1">
+                                    Pending confirmation: <strong>{pendingEmail}</strong>
+                                </span>
+                            )}
+                        </p>
+                        <form onSubmit={submitEmailChange} className="space-y-3">
+                            <FormField
+                                id="email_curr_pw"
+                                label="Current password"
+                                required
+                                error={emailForm.errors.current_password}
+                            >
+                                <input
+                                    id="email_curr_pw"
+                                    type="password"
+                                    value={emailForm.data.current_password}
+                                    onChange={(e) => emailForm.setData('current_password', e.target.value)}
+                                    className="cp-input"
+                                    required
+                                />
+                            </FormField>
+                            <FormField
+                                id="new_email"
+                                label="New email address"
+                                required
+                                error={emailForm.errors.new_email}
+                            >
+                                <input
+                                    id="new_email"
+                                    type="email"
+                                    value={emailForm.data.new_email}
+                                    onChange={(e) => emailForm.setData('new_email', e.target.value)}
+                                    className="cp-input"
+                                    required
+                                />
+                            </FormField>
+                            <Button type="submit" variant="secondary" loading={emailForm.processing}>
+                                Send Confirmation Link
+                            </Button>
+                        </form>
+                    </section>
+                </div>
+
+                {/* Notification Preferences */}
+                <section className="cp-card p-6 space-y-4">
+                    <div className="flex items-center gap-2">
+                        <Bell className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
+                        <h2 className="text-lg font-bold">Notification Preferences</h2>
+                    </div>
+                    <form onSubmit={submitNotifications} className="space-y-3">
+                        <div className="grid gap-3 sm:grid-cols-2 text-sm">
+                            {(
+                                [
+                                    ['social_in_app', 'In-app social activity (follows, likes, comments)'],
+                                    ['social_email', 'Email digests for creator updates'],
+                                    ['social_push', 'Mobile push for new posts & live streams'],
+                                    ['messages_push', 'Privacy-safe mobile push for 1:1 messages & calls'],
+                                    ['commerce_email', 'Receipts, renewals & payout alerts'],
+                                    ['marketing_email', 'Optional product news & referral offers'],
+                                ] as Array<[keyof NotificationPrefs, string]>
+                            ).map(([key, label]) => (
+                                <label key={key} className="flex items-center gap-2.5 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={notifForm.data[key]}
+                                        onChange={(e) => notifForm.setData(key, e.target.checked)}
+                                        className="h-4 w-4"
+                                    />
+                                    <span>{label}</span>
+                                </label>
+                            ))}
+                        </div>
+                        <Button type="submit" variant="secondary" loading={notifForm.processing}>
+                            Save Notification Preferences
+                        </Button>
+                    </form>
+                </section>
+
+                {/* Blocked & Muted Accounts */}
+                <section className="cp-card p-6 space-y-4">
+                    <div className="flex items-center gap-2">
+                        <ShieldBan className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
+                        <h2 className="text-lg font-bold">Blocked & Muted Accounts</h2>
+                    </div>
+                    <div className="grid gap-4 md:grid-cols-2">
+                        <div className="space-y-2">
+                            <h3 className="text-sm font-semibold">Blocked ({blockedUsers.length})</h3>
+                            {blockedUsers.length === 0 ? (
+                                <p className="text-xs cp-text-muted">You have not blocked any accounts.</p>
+                            ) : (
+                                <div className="divide-y rounded-[10px] border" style={{ borderColor: 'var(--cp-border)' }}>
+                                    {blockedUsers.map((b) => (
+                                        <div key={b.public_id} className="flex items-center justify-between p-3 text-sm">
+                                            <div>
+                                                <p className="font-medium">{b.display_name}</p>
+                                                <p className="text-xs cp-text-muted">@{b.username}</p>
+                                            </div>
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => router.delete(`/users/${b.public_id}/block`)}
+                                            >
+                                                Unblock
+                                            </Button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="space-y-2">
+                            <h3 className="text-sm font-semibold">Muted ({mutedUsers.length})</h3>
+                            {mutedUsers.length === 0 ? (
+                                <p className="text-xs cp-text-muted">You have not muted any accounts.</p>
+                            ) : (
+                                <div className="divide-y rounded-[10px] border" style={{ borderColor: 'var(--cp-border)' }}>
+                                    {mutedUsers.map((m) => (
+                                        <div key={m.public_id} className="flex items-center justify-between p-3 text-sm">
+                                            <div>
+                                                <p className="font-medium">{m.display_name}</p>
+                                                <p className="text-xs cp-text-muted">@{m.username}</p>
+                                            </div>
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => router.delete(`/users/${m.public_id}/mute`)}
+                                            >
+                                                Unmute
+                                            </Button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </section>
 
                 <section className="cp-card p-6 space-y-4">

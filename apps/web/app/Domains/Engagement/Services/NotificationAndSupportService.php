@@ -92,7 +92,7 @@ final readonly class NotificationAndSupportService
         $brand = BrandConfiguration::query()->where('status', 'published')->orderByDesc('version')->first();
         $merged = array_merge([
             'app_name' => $brand?->app_name ?? 'Huipper',
-            'primary_color' => $brand?->primary_color_hex ?? '#4F46E5',
+            'primary_color' => $brand?->primary_hex ?? '#4F46E5',
         ], $variables);
 
         $subject = $template->subject;
@@ -111,6 +111,39 @@ final readonly class NotificationAndSupportService
             'body_html' => $html,
             'body_text' => $text,
         ];
+    }
+
+    public function updateEmailTemplate(
+        User $admin,
+        string $templateKey,
+        string $subject,
+        string $bodyHtml,
+        string $bodyText,
+        string $reason,
+    ): EmailTemplate {
+        if (! $admin->hasStaffCapability('settings')) {
+            throw new AuthorizationException('Settings capability required to update email templates.');
+        }
+
+        $this->ensureDefaultEmailTemplates();
+        $template = EmailTemplate::query()->where('template_key', $templateKey)->firstOrFail();
+
+        $template->update([
+            'subject' => trim($subject),
+            'body_html' => trim($bodyHtml),
+            'body_text' => trim($bodyText),
+        ]);
+
+        $this->auditLogger->record(
+            actor: $admin,
+            action: 'settings.email_template_updated',
+            targetType: 'email_template',
+            targetPublicId: $templateKey,
+            reason: $reason,
+            afterState: ['subject' => $template->subject],
+        );
+
+        return $template->fresh() ?? $template;
     }
 
     /**

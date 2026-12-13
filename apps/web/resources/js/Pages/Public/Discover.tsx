@@ -11,6 +11,7 @@ interface CreatorCardItem {
     username: string;
     headline?: string | null;
     profile_mode?: string;
+    is_currently_live?: boolean;
     is_verified_badge?: boolean;
     followers_count?: number;
     category?: { name: string; slug: string } | null;
@@ -19,19 +20,24 @@ interface CreatorCardItem {
 export default function Discover({
     creators = [],
     categories = [],
-    filters = { q: '', category: '', profile_mode: '' },
+    filters = { q: '', category: '', profile_mode: '', currently_live: false },
 }: {
     creators?: CreatorCardItem[];
     categories?: Array<{ public_id: string; name: string; slug: string }>;
-    filters?: { q: string; category: string; profile_mode: string };
+    filters?: { q: string; category: string; profile_mode: string; currently_live?: boolean };
 }) {
     const [q, setQ] = useState(filters.q);
     const [category, setCategory] = useState(filters.category);
     const [profileMode, setProfileMode] = useState(filters.profile_mode);
+    const [currentlyLive, setCurrentlyLive] = useState(Boolean(filters.currently_live));
 
     const applySearch = (e: React.FormEvent) => {
         e.preventDefault();
-        router.get('/discover', { q, category, profile_mode: profileMode }, { preserveState: true });
+        router.get(
+            '/discover',
+            { q, category, profile_mode: profileMode, currently_live: currentlyLive ? 1 : '' },
+            { preserveState: true }
+        );
     };
 
     return (
@@ -84,6 +90,15 @@ export default function Discover({
                             Go
                         </Button>
                     </div>
+                    <label className="sm:col-span-4 inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={currentlyLive}
+                            onChange={(e) => setCurrentlyLive(e.target.checked)}
+                            className="h-4 w-4"
+                        />
+                        <span>Currently live only</span>
+                    </label>
                 </form>
 
                 {creators.length === 0 ? (
@@ -124,10 +139,13 @@ export default function Discover({
                                     )}
                                 </div>
                                 <div className="flex items-center justify-between border-t pt-4">
-                                    <StatusChip
-                                        label={creator.profile_mode === 'subscription' ? 'Subscription' : 'Free Profile'}
-                                        tone="primary"
-                                    />
+                                    <div className="flex items-center gap-1.5">
+                                        <StatusChip
+                                            label={creator.profile_mode === 'subscription' ? 'Subscription' : 'Free Profile'}
+                                            tone="primary"
+                                        />
+                                        {creator.is_currently_live && <StatusChip label="LIVE" tone="error" />}
+                                    </div>
                                     <Link
                                         href={`/c/${creator.username}`}
                                         className="cp-btn-primary inline-flex min-h-[38px] items-center rounded-[10px] px-3.5 text-xs font-semibold"

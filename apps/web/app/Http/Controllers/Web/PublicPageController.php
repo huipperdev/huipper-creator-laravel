@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Domains\Content\Models\Post;
 use App\Domains\Content\Models\Story;
+use App\Domains\Content\Services\MediaPipelineService;
 use App\Domains\Content\Services\PostPublishingService;
 use App\Domains\Content\Services\StoryPublishingService;
 use App\Domains\Creator\Models\Category;
@@ -11,9 +12,12 @@ use App\Domains\Engagement\Models\CmsPage;
 use App\Domains\Engagement\Services\NotificationAndSupportService;
 use App\Domains\Identity\Services\IdentityLifecycleService;
 use App\Domains\Operations\Services\PluginRuntimeRegistry;
+use App\Domains\Realtime\Models\LiveSession;
 use App\Domains\Social\Models\Comment;
 use App\Domains\Social\Services\SocialGraphService;
+use App\Domains\Subscription\Models\SubscriptionPlanVersion;
 use App\Domains\Subscription\Services\ContentEntitlementService;
+use App\Support\Money\Money;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -46,6 +50,7 @@ class PublicPageController extends Controller
             'q' => (string) $request->query('q', ''),
             'category' => (string) $request->query('category', ''),
             'profile_mode' => (string) $request->query('profile_mode', ''),
+            'currently_live' => $request->boolean('currently_live', false),
         ];
 
         $categories = Category::query()
@@ -71,7 +76,7 @@ class PublicPageController extends Controller
         $norm = strtolower(trim($username));
 
         $creator = User::query()
-            ->with('creatorProfile.category')
+            ->with(['creatorProfile.category', 'creatorProfile.avatarMedia', 'creatorProfile.coverMedia'])
             ->where('username_normalized', $norm)
             ->first();
 
@@ -116,6 +121,32 @@ class PublicPageController extends Controller
             ->values();
 
         $cp = $creator->creatorProfile;
+        $mediaPipeline = app(MediaPipelineService::class);
+        $avatarUrl = ($cp?->avatarMedia !== null && $cp->avatarMedia->processing_state === 'ready')
+            ? $mediaPipeline->issueSignedPlaybackUrl($cp->avatarMedia, $viewer)
+            : null;
+        $coverUrl = ($cp?->coverMedia !== null && $cp->coverMedia->processing_state === 'ready')
+            ? $mediaPipeline->issueSignedPlaybackUrl($cp->coverMedia, $viewer)
+            : null;
+
+        $plans = SubscriptionPlanVersion::query()
+            ->where('creator_user_id', $creator->id)
+            ->where('status', 'active')
+            ->orderBy('price_minor')
+            ->get()
+            ->map(fn (SubscriptionPlanVersion $pv): array => [
+                'public_id' => $pv->public_id,
+                'interval' => $pv->interval,
+                'price_minor' => $pv->price_minor,
+                'currency' => $pv->currency,
+                'price_formatted' => (new Money($pv->price_minor, $pv->currency))->formatted(),
+            ])
+            ->values();
+
+        $isCurrentlyLive = LiveSession::query()
+            ->where('creator_user_id', $creator->id)
+            ->whereIn('status', ['live', 'reconnecting'])
+            ->exists();
 
         return Inertia::render('Public/CreatorProfile', [
             'creator' => [
@@ -124,7 +155,10 @@ class PublicPageController extends Controller
                 'username' => $creator->username,
                 'headline' => $cp?->headline,
                 'bio' => $cp?->bio,
+                'avatar_url' => $avatarUrl,
+                'cover_url' => $coverUrl,
                 'profile_mode' => $cp?->profile_mode ?? 'free',
+                'is_currently_live' => $isCurrentlyLive,
                 'is_verified_badge' => (bool) ($cp?->is_verified_badge ?? false),
                 'verification_badge_note' => $cp?->verification_badge_note,
                 'external_links' => $cp?->external_links ?? [],
@@ -141,6 +175,7 @@ class PublicPageController extends Controller
                     'is_subscribed' => $this->entitlementService->hasActiveSubscription($viewer, $creator->id),
                 ],
             ],
+            'plans' => $plans,
             'stories' => $stories,
             'posts' => $posts,
         ]);
@@ -250,5 +285,63 @@ class PublicPageController extends Controller
         $xmlLines[] = '</urlset>';
 
         return response(implode("\n", $xmlLines), 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+    }
+
+    public function assetLinks(): \Illuminate\Http\JsonResponse
+    {
+        $packages = \App\Domains\Configuration\Models\MobileClient::query()
+            ->where('status', 'active')
+            ->whereNotNull('android_package_id')
+            ->pluck('android_package_id')
+            ->unique()
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($packages === []) {
+            $packages = ['com.huipper.creator'];
+        }
+
+        $sha256 = (string) config('services.mobile_links.android_sha256', env('ANDROID_APP_LINK_SHA256', 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99'));
+
+        $entries = array_map(fn (string $pkg): array => [
+            'relation' => ['delegate_permission/common.handle_all_urls'],
+            'target' => [
+                'namespace' => 'android_app',
+                'package_name' => $pkg,
+                'sha256_cert_fingerprints' => [$sha256],
+            ],
+        ], $packages);
+
+        return response()->json($entries);
+    }
+
+    public function appleAppSiteAssociation(): \Illuminate\Http\JsonResponse
+    {
+        $bundles = \App\Domains\Configuration\Models\MobileClient::query()
+            ->where('status', 'active')
+            ->whereNotNull('ios_bundle_id')
+            ->pluck('ios_bundle_id')
+            ->unique()
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($bundles === []) {
+            $bundles = ['com.huipper.creator'];
+        }
+
+        $teamId = (string) config('services.mobile_links.apple_team_id', env('APPLE_TEAM_ID', 'TEAMID0000'));
+        $details = array_map(fn (string $bundle): array => [
+            'appID' => "{$teamId}.{$bundle}",
+            'paths' => ['/c/*', '/posts/*', '/discover', '/referrals*'],
+        ], $bundles);
+
+        return response()->json([
+            'applinks' => [
+                'apps' => [],
+                'details' => $details,
+            ],
+        ]);
     }
 }

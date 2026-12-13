@@ -16,9 +16,11 @@ use App\Http\Controllers\Web\WebAuthController;
 use App\Http\Controllers\Web\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
-// Public SEO & Trust Surfaces (Inertia SSR enabled)
+// Public SEO, Universal/App Links & Trust Surfaces (Inertia SSR enabled)
 Route::get('/', [PublicPageController::class, 'home'])->name('home');
 Route::get('/sitemap.xml', [PublicPageController::class, 'sitemap'])->name('sitemap');
+Route::get('/.well-known/assetlinks.json', [PublicPageController::class, 'assetLinks'])->name('wellknown.assetlinks');
+Route::get('/.well-known/apple-app-site-association', [PublicPageController::class, 'appleAppSiteAssociation'])->name('wellknown.aasa');
 Route::get('/discover', [PublicPageController::class, 'discover'])->name('discover');
 Route::get('/c/{username}', [PublicPageController::class, 'creatorProfile'])->name('creator.profile');
 Route::get('/posts/{postPublicId}', [PublicPageController::class, 'showPost'])->name('posts.show');
@@ -36,7 +38,13 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/register', [WebAuthController::class, 'register'])->middleware('throttle:10,1');
     Route::get('/forgot-password', [WebAuthController::class, 'showForgotPassword'])->name('password.request');
     Route::post('/forgot-password', [WebAuthController::class, 'sendResetLink'])->middleware('throttle:6,1');
+    Route::get('/reset-password/{token}', [WebAuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [WebAuthController::class, 'resetPassword'])->middleware('throttle:6,1')->name('password.update');
 });
+
+Route::get('/verify-email/{publicId}/{hash}', [WebAuthController::class, 'verifyWebEmail'])
+    ->middleware('throttle:10,1')
+    ->name('verification.verify');
 
 // Authenticated Fan & Creator Workspace Routes
 Route::middleware('auth')->group(function (): void {
@@ -52,6 +60,8 @@ Route::middleware('auth')->group(function (): void {
     Route::patch('/studio/profile', [WorkspaceController::class, 'updateCreatorProfile'])->name('creator.studio.profile');
     Route::post('/studio/media', [WorkspaceController::class, 'uploadStudioMedia'])->name('creator.studio.media');
     Route::post('/studio/posts', [WorkspaceController::class, 'storeStudioPost'])->name('creator.studio.posts');
+    Route::patch('/studio/posts/{postPublicId}', [WorkspaceController::class, 'updateStudioPost'])->name('creator.studio.posts.update');
+    Route::delete('/studio/posts/{postPublicId}', [WorkspaceController::class, 'archiveOrDeleteStudioPost'])->name('creator.studio.posts.archive');
     Route::post('/studio/stories', [WorkspaceController::class, 'storeStudioStory'])->name('creator.studio.stories');
 
     // Phase 3: Fan Subscriptions, Web Checkout & Creator Earnings/Payouts
@@ -67,14 +77,27 @@ Route::middleware('auth')->group(function (): void {
 
     // Phase 4: Messages, Live, Referrals, Notifications & Support
     Route::get('/messages', [CommunicationWebController::class, 'messages'])->name('app.messages');
+    Route::post('/messages/open/{creatorPublicId}', [CommunicationWebController::class, 'openWebConversation'])->name('app.messages.open');
+    Route::post('/messages/unlock/{messagePublicId}', [CommunicationWebController::class, 'unlockWebLockedMessage'])->name('app.messages.unlock');
+    Route::post('/messages/{conversationPublicId}/paid-send', [CommunicationWebController::class, 'paidSendWebMessage'])->name('app.messages.paid_send');
+    Route::post('/messages/{conversationPublicId}/call', [CommunicationWebController::class, 'initiateWebCall'])->name('app.messages.call');
     Route::post('/messages/{conversationPublicId}', [CommunicationWebController::class, 'sendWebMessage'])->name('app.messages.send');
+    Route::post('/calls/{callPublicId}/accept', [CommunicationWebController::class, 'acceptWebCall'])->name('app.calls.accept');
+    Route::post('/calls/{callPublicId}/decline', [CommunicationWebController::class, 'declineWebCall'])->name('app.calls.decline');
+    Route::post('/calls/{callPublicId}/end', [CommunicationWebController::class, 'endWebCall'])->name('app.calls.end');
+
     Route::get('/live', [CommunicationWebController::class, 'liveDirectory'])->name('app.live');
     Route::post('/live/start', [CommunicationWebController::class, 'startWebLive'])->name('app.live.start');
+    Route::post('/live/{livePublicId}/join', [CommunicationWebController::class, 'joinWebLive'])->name('app.live.join');
+    Route::post('/live/{livePublicId}/chat', [CommunicationWebController::class, 'postWebLiveChat'])->name('app.live.chat');
+    Route::post('/live/{livePublicId}/end', [CommunicationWebController::class, 'endWebLive'])->name('app.live.end');
     Route::get('/referrals', [CommunicationWebController::class, 'referrals'])->name('app.referrals');
     Route::get('/notifications', [CommunicationWebController::class, 'notifications'])->name('app.notifications');
     Route::post('/notifications/read-all', [CommunicationWebController::class, 'markAllWebNotificationsRead'])->name('app.notifications.read_all');
     Route::get('/support-center', [CommunicationWebController::class, 'support'])->name('app.support');
     Route::post('/support-center/tickets', [CommunicationWebController::class, 'createWebSupportTicket'])->name('app.support.tickets.store');
+    Route::post('/support-center/tickets/{ticketPublicId}/reply', [CommunicationWebController::class, 'replyWebSupportTicket'])->name('app.support.tickets.reply');
+    Route::post('/moderation/appeals', [WorkspaceController::class, 'submitModerationAppeal'])->name('web.moderation.appeals.store');
 
     // Social & Reporting Actions
     Route::post('/creators/{creatorPublicId}/follow', [WorkspaceController::class, 'follow'])->name('web.follow');
@@ -85,9 +108,19 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/comments/{commentPublicId}', [WorkspaceController::class, 'deleteComment'])->name('web.comments.delete');
     Route::post('/reports', [WorkspaceController::class, 'submitReport'])->name('web.reports.store');
     Route::post('/users/{userPublicId}/block', [WorkspaceController::class, 'blockUser'])->name('web.users.block');
+    Route::delete('/users/{userPublicId}/block', [WorkspaceController::class, 'unblockUser'])->name('web.users.unblock');
+    Route::post('/users/{userPublicId}/mute', [WorkspaceController::class, 'muteUser'])->name('web.users.mute');
+    Route::delete('/users/{userPublicId}/mute', [WorkspaceController::class, 'unmuteUser'])->name('web.users.unmute');
+    Route::post('/email/verification-notification', [WebAuthController::class, 'resendWebVerification'])
+        ->middleware('throttle:6,1')
+        ->name('verification.send');
 
     Route::get('/settings', [WorkspaceController::class, 'settings'])->name('app.settings');
     Route::patch('/settings/preferences', [WorkspaceController::class, 'updatePreferences'])->name('app.settings.preferences');
+    Route::patch('/settings/notifications', [WorkspaceController::class, 'updateNotificationPreferences'])->name('app.settings.notifications');
+    Route::post('/settings/password', [WorkspaceController::class, 'updatePassword'])->name('app.settings.password');
+    Route::post('/settings/email', [WorkspaceController::class, 'requestEmailChange'])->name('app.settings.email');
+    Route::get('/settings/email/confirm/{token}', [WorkspaceController::class, 'confirmEmailChange'])->name('app.settings.email.confirm');
     Route::delete('/settings/devices/{devicePublicId}', [WorkspaceController::class, 'revokeDevice'])->name('app.settings.devices.revoke');
 
     // MFA & Step-Up Authentication
@@ -143,6 +176,7 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::get('/support-cms', [AdminCommunicationAndGrowthController::class, 'supportAndCms'])->name('support_cms.index');
         Route::post('/support-cms/tickets/{ticket:public_id}', [AdminCommunicationAndGrowthController::class, 'updateTicket'])->name('support_cms.tickets.update');
         Route::post('/support-cms/cms', [AdminCommunicationAndGrowthController::class, 'publishCmsPage'])->name('support_cms.cms.publish');
+        Route::post('/support-cms/email-templates/{templateKey}', [AdminCommunicationAndGrowthController::class, 'updateEmailTemplate'])->name('support_cms.email.update');
 
         // Plugin Manager & Theme Manager
         Route::get('/plugins', [AdminPluginAndThemeController::class, 'plugins'])->name('plugins.index');
@@ -196,6 +230,8 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/commerce/gateways/{gateway:public_id}/toggle', [AdminFinanceController::class, 'toggleGateway'])->name('commerce.gateways.toggle');
         Route::post('/commerce/catalog/{mapping:public_id}/sync', [AdminFinanceController::class, 'syncCatalogMapping'])->name('commerce.catalog.sync');
         Route::post('/commerce/orders/{order:public_id}/refund', [AdminFinanceController::class, 'refundOrder'])->name('commerce.orders.refund');
+        Route::post('/commerce/orders/{order:public_id}/dispute', [AdminFinanceController::class, 'openOrderDispute'])->name('commerce.orders.dispute');
+        Route::post('/commerce/disputes/{dispute:public_id}/resolve', [AdminFinanceController::class, 'resolveDispute'])->name('commerce.disputes.resolve');
         Route::get('/payouts', [AdminFinanceController::class, 'payouts'])->name('payouts.index');
         Route::post('/payouts/{payout:public_id}/transition', [AdminFinanceController::class, 'transitionPayout'])->name('payouts.transition');
     });

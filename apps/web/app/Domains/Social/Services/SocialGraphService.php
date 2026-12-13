@@ -454,6 +454,7 @@ final readonly class SocialGraphService
         $search = trim((string) ($filters['q'] ?? ''));
         $categorySlug = trim((string) ($filters['category'] ?? ''));
         $profileMode = trim((string) ($filters['profile_mode'] ?? ''));
+        $currentlyLive = filter_var($filters['currently_live'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         $query = CreatorProfile::query()
             ->with(['user', 'category'])
@@ -474,27 +475,42 @@ final readonly class SocialGraphService
             $query->where('profile_mode', $profileMode);
         }
 
+        if ($currentlyLive) {
+            $query->whereExists(function ($sub): void {
+                $sub->select(DB::raw(1))
+                    ->from('live_sessions')
+                    ->whereColumn('live_sessions.creator_user_id', 'creator_profiles.user_id')
+                    ->whereIn('live_sessions.status', ['live', 'reconnecting']);
+            });
+        }
+
         if ($search !== '') {
             $norm = strtolower($search);
-            $query->where(function ($outer) use ($search, $norm) {
-                $outer->whereHas('user', function ($uq) use ($search, $norm) {
+            $query->where(function ($outer) use ($norm) {
+                $outer->whereHas('user', function ($uq) use ($norm) {
                     $uq->where('username_normalized', 'like', "%{$norm}%")
-                        ->orWhere('display_name', 'ilike', "%{$search}%");
+                        ->orWhereRaw('LOWER(display_name) LIKE ?', ["%{$norm}%"]);
                 })
                 // Only search PUBLIC_FREE published post captions or tags — NEVER locked subscriber/PPV captions!
-                ->orWhereExists(function ($sub) use ($search, $norm) {
+                ->orWhereExists(function ($sub) use ($norm) {
                     $sub->select(DB::raw(1))
                         ->from('posts')
                         ->whereColumn('posts.creator_user_id', 'creator_profiles.user_id')
                         ->where('posts.state', 'published')
                         ->where('posts.access_mode', 'public_free')
-                        ->where(function ($pq) use ($search, $norm) {
-                            $pq->where('posts.caption', 'ilike', "%{$search}%")
-                                ->orWhereRaw('posts.tags::text ilike ?', ["%{$norm}%"]);
+                        ->where(function ($pq) use ($norm) {
+                            $pq->whereRaw('LOWER(posts.caption) LIKE ?', ["%{$norm}%"])
+                                ->orWhereRaw('LOWER(CAST(posts.tags AS CHAR)) LIKE ?', ["%{$norm}%"]);
                         });
                 });
             });
         }
+
+        $liveCreatorIds = DB::table('live_sessions')
+            ->whereIn('status', ['live', 'reconnecting'])
+            ->pluck('creator_user_id')
+            ->flip()
+            ->all();
 
         $followedSet = [];
         if ($viewer !== null) {
@@ -518,6 +534,7 @@ final readonly class SocialGraphService
                 'headline' => $cp->headline,
                 'bio' => $cp->bio,
                 'profile_mode' => $cp->profile_mode,
+                'is_currently_live' => isset($liveCreatorIds[$cp->user_id]),
                 'is_verified_badge' => $cp->is_verified_badge,
                 'is_featured' => $cp->is_featured,
                 'followers_count' => $cp->followers_count,

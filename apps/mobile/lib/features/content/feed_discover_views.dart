@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'content_models.dart';
 import 'content_repository.dart';
+import 'creator_and_post_detail_screens.dart';
 
 class FeedPostCard extends StatelessWidget {
   const FeedPostCard({
@@ -10,12 +11,16 @@ class FeedPostCard extends StatelessWidget {
     required this.onToggleLike,
     required this.onToggleBookmark,
     required this.onReport,
+    this.onOpenCreator,
+    this.onOpenComments,
   });
 
   final FeedPost post;
   final VoidCallback onToggleLike;
   final VoidCallback onToggleBookmark;
   final VoidCallback onReport;
+  final VoidCallback? onOpenCreator;
+  final VoidCallback? onOpenComments;
 
   String _accessLabel() {
     switch (post.accessMode) {
@@ -40,7 +45,9 @@ class FeedPostCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            InkWell(
+              onTap: onOpenCreator,
+              child: Row(
               children: [
                 CircleAvatar(
                   backgroundColor: scheme.primaryContainer,
@@ -80,6 +87,7 @@ class FeedPostCard extends StatelessWidget {
                 ),
                 Chip(label: Text(_accessLabel())),
               ],
+            ),
             ),
             const SizedBox(height: 12),
             if (post.isUnlocked) ...[
@@ -149,6 +157,12 @@ class FeedPostCard extends StatelessWidget {
                   ),
                   label: const Text('Save'),
                 ),
+                if (onOpenComments != null)
+                  TextButton.icon(
+                    onPressed: onOpenComments,
+                    icon: const Icon(Icons.mode_comment_outlined, size: 18),
+                    label: Text('${post.commentsCount}'),
+                  ),
                 const Spacer(),
                 IconButton(
                   tooltip: 'Report post',
@@ -273,28 +287,7 @@ class _FollowingFeedViewState extends ConsumerState<FollowingFeedView> {
                 itemBuilder: (ctx, i) {
                   final group = _stories[i];
                   return InkWell(
-                    onTap: () {
-                      if (group.items.isNotEmpty && group.items.first.isUnlocked) {
-                        ref.read(contentRepositoryProvider).recordStoryView(group.items.first.publicId);
-                      }
-                      showDialog<void>(
-                        context: context,
-                        builder: (dCtx) => AlertDialog(
-                          title: Text('@${group.creator.username} Story'),
-                          content: Text(
-                            group.items.first.isUnlocked
-                                ? (group.items.first.caption ?? 'Active 24h creator story')
-                                : (group.items.first.benefitExplanation ?? 'Locked story'),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.of(dCtx).pop(),
-                              child: const Text('Close'),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                    onTap: () => openStoryGroupViewer(context, ref, group),
                     child: Column(
                       children: [
                         CircleAvatar(
@@ -353,6 +346,8 @@ class _FollowingFeedViewState extends ConsumerState<FollowingFeedView> {
                 post: _posts[i],
                 onToggleLike: () => _toggleLike(i),
                 onToggleBookmark: () => _toggleBookmark(i),
+                onOpenCreator: () => openCreatorProfile(context, _posts[i].creator.username),
+                onOpenComments: () => openPostDetail(context, _posts[i].publicId),
                 onReport: () => ref.read(contentRepositoryProvider).submitReport(
                       targetType: 'post',
                       targetPublicId: _posts[i].publicId,
@@ -468,6 +463,7 @@ class _DiscoverCreatorsViewState extends ConsumerState<DiscoverCreatorsView> {
                     final c = _creators[i];
                     return Card(
                       child: ListTile(
+                        onTap: () => openCreatorProfile(context, c.username),
                         leading: CircleAvatar(
                           child: Text(c.displayName.isNotEmpty ? c.displayName[0].toUpperCase() : 'C'),
                         ),

@@ -62,6 +62,7 @@ Route::middleware(['mobile.client'])->group(function (): void {
         Route::post('/users/{userPublicId}/mute', [CreatorSocialApiController::class, 'mute'])->name('users.mute');
         Route::delete('/users/{userPublicId}/mute', [CreatorSocialApiController::class, 'unmute'])->name('users.unmute');
         Route::post('/reports', [CreatorSocialApiController::class, 'report'])->name('reports.store');
+        Route::post('/moderation/appeals', [CreatorSocialApiController::class, 'submitAppeal'])->name('moderation.appeals.store');
 
         // Phase 2: Uploads, Posts, Social Reactions/Comments, Stories
         Route::post('/uploads', [ContentApiController::class, 'initiateUpload'])->name('uploads.initiate');
