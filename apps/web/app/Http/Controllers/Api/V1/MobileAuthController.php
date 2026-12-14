@@ -146,13 +146,15 @@ class MobileAuthController extends Controller
             );
 
             $resetUrl = url("/reset-password/{$plainToken}?email=".urlencode($user->email));
-            try {
-                \Illuminate\Support\Facades\Mail::raw(
-                    "Reset your password using this one-time link (expires in 60 minutes):\n\n{$resetUrl}",
-                    fn ($msg) => $msg->to($user->email)->subject('Password reset instructions')
-                );
-            } catch (\Throwable) {
-            }
+            app(\App\Domains\Engagement\Services\NotificationAndSupportService::class)->sendBrandedEmail(
+                $user->email,
+                'password_reset',
+                [
+                    'display_name' => $user->display_name,
+                    'action_url' => $resetUrl,
+                    'reset_token' => $plainToken,
+                ]
+            );
         }
 
         // PRD Section 06: Non-enumerating recovery response regardless of email existence

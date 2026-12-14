@@ -85,6 +85,10 @@ class CommunicationWebController extends Controller
                     'call_type' => $call->call_type,
                     'status' => $call->status,
                     'is_callee' => $call->callee_user_id === $user->id,
+                    'video_upgrade_pending' => $call->video_upgrade_requested_by_user_id !== null && $call->call_type === 'audio',
+                    'video_upgrade_requested_by_other' => $call->video_upgrade_requested_by_user_id !== null
+                        && $call->video_upgrade_requested_by_user_id !== $user->id
+                        && $call->call_type === 'audio',
                     'rtc' => $canMintToken ? $this->rtc->issueRtcToken($call->agora_channel_name, $user, 'publisher') : null,
                 ];
             }
@@ -106,6 +110,7 @@ class CommunicationWebController extends Controller
 
                 return [
                     'public_id' => $c->public_id,
+                    'counterparty_public_id' => $other?->public_id ?? '',
                     'counterparty_name' => $other?->display_name ?? 'User',
                     'counterparty_username' => $other?->username ?? 'user',
                     'unread_count' => $c->fan_user_id === $user->id ? $c->fan_unread_count : $c->creator_unread_count,
@@ -132,15 +137,67 @@ class CommunicationWebController extends Controller
     public function sendWebMessage(Request $request, string $conversationPublicId): RedirectResponse
     {
         $data = $request->validate([
-            'body' => ['required', 'string', 'max:2000'],
+            'body' => ['nullable', 'string', 'max:2000'],
             'is_locked' => ['nullable', 'boolean'],
             'unlock_price_minor' => ['nullable', 'integer', 'min:100'],
+            'media_public_ids' => ['nullable', 'array', 'max:4'],
+            'media_public_ids.*' => ['string', 'size:26'],
         ]);
 
         $conversation = Conversation::query()->where('public_id', $conversationPublicId)->firstOrFail();
         $this->messaging->sendMessage($request->user(), $conversation, $data);
 
         return redirect()->route('app.messages', ['c' => $conversation->public_id])->with('success', 'Message sent.');
+    }
+
+    public function uploadWebMessageMedia(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,mp4,mov,webm', 'max:25600'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $file = $request->file('file');
+        $bytes = (string) file_get_contents($file->getRealPath());
+        $pipeline = app(\App\Domains\Content\Services\MediaPipelineService::class);
+
+        $session = $pipeline->initiateSession($user, [
+            'purpose' => 'message_media',
+            'original_filename' => $file->getClientOriginalName(),
+            'declared_mime' => $file->getMimeType() ?? $file->getClientMimeType(),
+            'byte_size' => strlen($bytes),
+            'sha256_checksum' => hash('sha256', $bytes),
+        ]);
+        $pipeline->writeChunk($user, $session, $bytes);
+        $asset = $pipeline->finalizeSession($user, $session, null);
+
+        return response()->json([
+            'media_public_id' => $asset->public_id,
+            'media_kind' => $asset->media_kind,
+            'detected_mime' => $asset->detected_mime,
+        ], 201);
+    }
+
+    public function sendWebTyping(Request $request, string $conversationPublicId): \Illuminate\Http\JsonResponse
+    {
+        $conversation = Conversation::query()->where('public_id', $conversationPublicId)->firstOrFail();
+        $this->messaging->sendTypingIndicator($request->user(), $conversation);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function replyWebStory(Request $request, string $storyPublicId): RedirectResponse
+    {
+        $data = $request->validate([
+            'body' => ['required', 'string', 'min:1', 'max:1000'],
+        ]);
+
+        $story = \App\Domains\Content\Models\Story::query()->where('public_id', $storyPublicId)->firstOrFail();
+        $res = $this->messaging->replyToStory($request->user(), $story, $data['body']);
+
+        return redirect()->route('app.messages', ['c' => $res['conversation_public_id']])
+            ->with('success', $res['mode'] === 'payment_required' ? 'Paid send required for this creator — continue in Messages.' : 'Story reply delivered.');
     }
 
     public function unlockWebLockedMessage(Request $request, string $messagePublicId): RedirectResponse
@@ -231,6 +288,34 @@ class CommunicationWebController extends Controller
         return redirect()->route('app.messages', ['c' => $conversation->public_id])->with('success', 'Call ended.');
     }
 
+    public function renewWebCallToken(Request $request, string $callPublicId): \Illuminate\Http\JsonResponse
+    {
+        $call = CallSession::query()->where('public_id', $callPublicId)->firstOrFail();
+        $rtc = $this->rtc->renewCallToken($request->user(), $call);
+
+        return response()->json(['rtc' => $rtc]);
+    }
+
+    public function requestWebVideoUpgrade(Request $request, string $callPublicId): RedirectResponse
+    {
+        $call = CallSession::query()->where('public_id', $callPublicId)->firstOrFail();
+        $conversation = Conversation::query()->findOrFail($call->conversation_id);
+        $this->rtc->requestVideoUpgrade($request->user(), $call);
+
+        return redirect()->route('app.messages', ['c' => $conversation->public_id])->with('success', 'Video upgrade requested.');
+    }
+
+    public function respondWebVideoUpgrade(Request $request, string $callPublicId): RedirectResponse
+    {
+        $data = $request->validate(['accept' => ['required', 'boolean']]);
+        $call = CallSession::query()->where('public_id', $callPublicId)->firstOrFail();
+        $conversation = Conversation::query()->findOrFail($call->conversation_id);
+        $this->rtc->respondVideoUpgrade($request->user(), $call, (bool) $data['accept']);
+
+        return redirect()->route('app.messages', ['c' => $conversation->public_id])
+            ->with('success', $data['accept'] ? 'Upgraded call to video.' : 'Video upgrade declined.');
+    }
+
     public function liveDirectory(Request $request): Response
     {
         $user = $request->user();
@@ -277,12 +362,31 @@ class CommunicationWebController extends Controller
                         ->values()
                         ->all();
 
+                    $participants = DB::table('live_participants')
+                        ->join('users', 'users.id', '=', 'live_participants.user_id')
+                        ->where('live_participants.live_session_id', $stageSession->id)
+                        ->whereNull('live_participants.left_at_utc')
+                        ->where('live_participants.is_kicked', false)
+                        ->orderBy('live_participants.id')
+                        ->limit(50)
+                        ->get([
+                            'users.public_id',
+                            'users.username',
+                            'users.display_name',
+                            'live_participants.role',
+                        ])
+                        ->all();
+
                     $activeStage = [
                         'public_id' => $stageSession->public_id,
                         'title' => $stageSession->title,
+                        'status' => $stageSession->status,
+                        'chat_disabled' => (bool) $stageSession->chat_disabled,
+                        'scheduled_for_utc' => $stageSession->scheduled_for_utc?->toIso8601String(),
                         'is_host' => $stageSession->creator_user_id === $user->id,
                         'rtc' => $joined['rtc'],
                         'chat_messages' => $chatMessages,
+                        'participants' => $participants,
                     ];
                 } catch (AuthorizationException) {
                     $activeStage = null;
@@ -302,11 +406,65 @@ class CommunicationWebController extends Controller
         $data = $request->validate([
             'title' => ['required', 'string', 'min:3', 'max:160'],
             'access_mode' => ['required', 'string', 'in:public,followers,subscribers'],
+            'scheduled_for_utc' => ['nullable', 'date'],
         ]);
 
-        $started = $this->rtc->startLiveSession($request->user(), $data['title'], $data['access_mode']);
+        $scheduled = ! empty($data['scheduled_for_utc']) ? \Carbon\Carbon::parse($data['scheduled_for_utc'])->utc() : null;
+        $started = $this->rtc->startLiveSession($request->user(), $data['title'], $data['access_mode'], $scheduled);
 
         return redirect()->route('app.live', ['stage' => $started['session']->public_id])->with('success', 'Live session started.');
+    }
+
+    public function renewWebLiveToken(Request $request, string $livePublicId): \Illuminate\Http\JsonResponse
+    {
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $rtc = $this->rtc->renewLiveToken($request->user(), $session);
+
+        return response()->json(['rtc' => $rtc]);
+    }
+
+    public function markWebLiveReconnecting(Request $request, string $livePublicId): RedirectResponse
+    {
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $this->rtc->markHostReconnecting($request->user(), $session);
+
+        return redirect()->route('app.live', ['stage' => $session->public_id])->with('success', 'Host marked reconnecting (60s grace window).');
+    }
+
+    public function markWebLiveReconnected(Request $request, string $livePublicId): RedirectResponse
+    {
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $this->rtc->hostReconnected($request->user(), $session);
+
+        return redirect()->route('app.live', ['stage' => $session->public_id])->with('success', 'Host reconnected to live stream.');
+    }
+
+    public function kickWebLiveParticipant(Request $request, string $livePublicId): RedirectResponse
+    {
+        $data = $request->validate([
+            'target_public_id' => ['required', 'string', 'size:26'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $target = User::query()->where('public_id', $data['target_public_id'])->firstOrFail();
+        $this->rtc->kickLiveParticipant($request->user(), $session, $target, $data['reason'] ?? 'Removed by host');
+
+        return redirect()->route('app.live', ['stage' => $session->public_id])->with('success', "Removed @{$target->username} from live stream.");
+    }
+
+    public function toggleWebLiveChat(Request $request, string $livePublicId): RedirectResponse
+    {
+        $data = $request->validate([
+            'chat_disabled' => ['required', 'boolean'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $this->rtc->setLiveChatDisabled($request->user(), $session, (bool) $data['chat_disabled'], $data['reason'] ?? null);
+
+        return redirect()->route('app.live', ['stage' => $session->public_id])
+            ->with('success', $data['chat_disabled'] ? 'Live chat disabled.' : 'Live chat enabled.');
     }
 
     public function joinWebLive(Request $request, string $livePublicId): RedirectResponse
@@ -359,8 +517,22 @@ class CommunicationWebController extends Controller
                 ->where('recipient_user_id', $user->id)
                 ->orderByDesc('id')
                 ->limit(25)
-                ->get(['public_id', 'reward_type', 'reward_value', 'status', 'granted_at_utc']),
+                ->get(['public_id', 'reward_type', 'reward_value', 'status', 'granted_at_utc', 'redeemed_at_utc']),
         ]);
+    }
+
+    public function claimWebReferralCode(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'min:4', 'max:32'],
+        ]);
+
+        $this->referrals->attributeInvitee(
+            invitee: $request->user(),
+            rawCode: $data['code'],
+        );
+
+        return back()->with('success', 'Referral code claimed successfully.');
     }
 
     public function notifications(Request $request): Response

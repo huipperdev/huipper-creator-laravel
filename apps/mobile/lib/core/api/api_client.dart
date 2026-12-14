@@ -153,6 +153,25 @@ class CreatorApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> patchJson(
+    String path, {
+    Map<String, dynamic>? data,
+    String? idempotencyKey,
+  }) async {
+    try {
+      final response = await _dio.patch<Map<String, dynamic>>(
+        path,
+        data: data ?? const <String, dynamic>{},
+        options: Options(
+          headers: idempotencyKey != null ? {'Idempotency-Key': idempotencyKey} : null,
+        ),
+      );
+      return response.data ?? const <String, dynamic>{};
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    }
+  }
+
   Future<Map<String, dynamic>> deleteJson(String path) async {
     try {
       final response = await _dio.delete<Map<String, dynamic>>(path);
@@ -166,11 +185,13 @@ class CreatorApiClient {
     String path,
     List<int> bytes, {
     String contentType = 'application/octet-stream',
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     try {
       final response = await _dio.put<Map<String, dynamic>>(
         path,
         data: Stream<List<int>>.fromIterable([bytes]),
+        onSendProgress: onSendProgress,
         options: Options(
           headers: {
             'Content-Type': contentType,

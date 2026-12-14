@@ -124,6 +124,28 @@ class AdminBrandingController extends Controller
         return back()->with('success', "Rolled back branding to v{$version} (published as new v{$restored->version}).");
     }
 
+    public function uploadAsset(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'slot' => ['required', 'string', 'in:logo_light_path,logo_dark_path,square_mark_path,favicon_path'],
+            'file' => ['required', 'file', 'mimes:png,jpg,jpeg,webp,svg,ico', 'max:4096'],
+        ]);
+
+        $file = $request->file('file');
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+        $filename = $validated['slot'].'_'.strtolower((string) \Illuminate\Support\Str::ulid()).'.'.$ext;
+        $dir = public_path('brand-assets');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        $file->move($dir, $filename);
+
+        return response()->json([
+            'slot' => $validated['slot'],
+            'path' => '/brand-assets/'.$filename,
+        ], 201);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -137,6 +159,10 @@ class AdminBrandingController extends Controller
             'support_email' => ['required', 'email', 'max:190'],
             'support_url' => ['required', 'string', 'max:255'],
             'footer_text' => ['required', 'string', 'max:255'],
+            'logo_light_path' => ['nullable', 'string', 'max:255'],
+            'logo_dark_path' => ['nullable', 'string', 'max:255'],
+            'square_mark_path' => ['nullable', 'string', 'max:255'],
+            'favicon_path' => ['nullable', 'string', 'max:255'],
             'change_note' => ['nullable', 'string', 'max:300'],
         ]);
     }

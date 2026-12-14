@@ -3,6 +3,7 @@
 namespace App\Domains\Payout\Services;
 
 use App\Domains\Commerce\Models\Order;
+use App\Domains\Commerce\Adapters\StripeConnectAdapter;
 use App\Domains\Configuration\Models\PlatformSetting;
 use App\Domains\Creator\Models\CreatorProfile;
 use App\Domains\Ledger\Services\LedgerService;
@@ -118,6 +119,70 @@ final readonly class CreatorEarningsAndPayoutService
     }
 
     /**
+     * PRD Section 15: Starts Stripe Connect Express onboarding for a creator and returns the hosted onboarding URL.
+     *
+     * @return array{destination: PayoutDestination, onboarding_url: string, mode: string}
+     */
+    public function startConnectOnboarding(
+        User $creator,
+        string $countryCode,
+        string $returnUrl,
+        string $refreshUrl,
+        string $currency = 'USD',
+    ): array {
+        if (! $creator->isApprovedCreator()) {
+            throw new AuthorizationException('Approved creator status is required to onboard for payouts.');
+        }
+
+        if (! $creator->hasValidStepUp()) {
+            throw new AuthorizationException('Step-up authentication is required before configuring payout onboarding.');
+        }
+
+        $adapter = app(StripeConnectAdapter::class);
+        $account = $adapter->createExpressAccount($creator, $countryCode);
+        $link = $adapter->createAccountOnboardingLink($account['account_id'], $returnUrl, $refreshUrl);
+
+        $destination = DB::transaction(function () use ($creator, $account, $currency): PayoutDestination {
+            $hadExisting = PayoutDestination::query()->where('creator_user_id', $creator->id)->exists();
+            PayoutDestination::query()->where('creator_user_id', $creator->id)->update(['is_default' => false]);
+
+            $isSandbox = $account['mode'] === 'sandbox';
+            $dest = PayoutDestination::query()->create([
+                'creator_user_id' => $creator->id,
+                'provider' => 'stripe_connect',
+                'provider_account_ref' => $account['account_id'],
+                'masked_label' => 'Stripe Connect ('.$account['country_code'].') ••'.substr($account['account_id'], -4),
+                'country_code' => $account['country_code'],
+                'currency' => strtoupper(trim($currency ?: 'USD')),
+                'verification_status' => $isSandbox ? 'verified' : 'pending',
+                'cooling_until_utc' => $hadExisting ? now()->utc()->addHours(24) : null,
+                'is_default' => true,
+            ]);
+
+            CreatorProfile::query()
+                ->where('user_id', $creator->id)
+                ->update(['payout_onboarding_status' => $isSandbox ? 'eligible' : 'in_progress']);
+
+            $this->auditLogger->record(
+                actor: $creator,
+                action: 'payout.connect_onboarding_started',
+                targetType: 'payout_destination',
+                targetPublicId: $dest->public_id,
+                reason: "Creator started Stripe Connect ({$account['mode']}) payout onboarding",
+                afterState: ['country_code' => $dest->country_code, 'mode' => $account['mode']],
+            );
+
+            return $dest;
+        });
+
+        return [
+            'destination' => $destination,
+            'onboarding_url' => $link['url'],
+            'mode' => $account['mode'],
+        ];
+    }
+
+    /**
      * PRD Section 15 (OUT-01) & INT-05 (Two Simultaneous Payout Requests):
      * Atomically locks creator_available_liability in PostgreSQL so concurrent withdrawals cannot overdraw.
      */
@@ -226,7 +291,17 @@ final readonly class CreatorEarningsAndPayoutService
                     'approved_at_utc' => now()->utc(),
                 ]);
             } elseif ($action === 'mark_paid') {
-                $transferRef = $providerTransferId ?? ('tr_'.strtolower(Str::random(18)));
+                $transferRef = $providerTransferId;
+                if (empty($transferRef)) {
+                    $dest = PayoutDestination::query()->find($locked->payout_destination_id);
+                    $transferRes = app(StripeConnectAdapter::class)->createTransfer(
+                        amountMinor: $locked->amount_minor,
+                        currency: $locked->currency,
+                        destinationAccountId: (string) ($dest?->provider_account_ref ?? 'acct_sandbox_default'),
+                        payoutPublicId: $locked->public_id,
+                    );
+                    $transferRef = $transferRes['transfer_id'];
+                }
 
                 $this->ledger->postBalancedEntry(
                     currency: $locked->currency,

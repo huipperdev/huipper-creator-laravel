@@ -15,6 +15,8 @@ interface StudioProfile {
     category_public_id: string;
     profile_mode: 'free' | 'subscription';
     message_policy: 'off' | 'free_eligible' | 'subscribers_only' | 'paid_sending';
+    paid_message_send_price_minor?: number;
+    paid_send_subscriber_exempt?: boolean;
     call_policy: 'off' | 'approved_contacts' | 'subscribers_only';
     location_label?: string;
     location_visible?: boolean;
@@ -38,6 +40,8 @@ interface StudioStory {
     access_mode: string;
     views_count: number;
     is_active: boolean;
+    media_kind?: 'image' | 'video';
+    playback_url?: string | null;
     expires_at_utc: string | null;
     archive_until_utc: string | null;
 }
@@ -90,6 +94,8 @@ export default function Studio({
         bio: profile.bio,
         profile_mode: profile.profile_mode,
         message_policy: profile.message_policy,
+        paid_message_send_price_minor: profile.paid_message_send_price_minor ?? 500,
+        paid_send_subscriber_exempt: Boolean(profile.paid_send_subscriber_exempt),
         call_policy: profile.call_policy,
         location_label: profile.location_label ?? '',
         location_visible: Boolean(profile.location_visible),
@@ -483,17 +489,41 @@ export default function Studio({
                             </p>
                             <div className="divide-y text-sm">
                                 {stories.map((s) => (
-                                    <div key={s.public_id} className="py-3 flex items-center justify-between">
-                                        <div>
-                                            <p className="font-medium">{s.caption ?? s.public_id}</p>
-                                            <p className="text-xs cp-text-muted">
-                                                {s.access_mode} • Reach: {s.views_count} unique viewer(s)
-                                            </p>
+                                    <div key={s.public_id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                                        <div className="flex items-center gap-3">
+                                            {s.playback_url && s.media_kind === 'video' ? (
+                                                <video
+                                                    src={s.playback_url}
+                                                    muted
+                                                    playsInline
+                                                    className="h-14 w-14 rounded-[10px] object-cover border"
+                                                />
+                                            ) : s.playback_url ? (
+                                                <img
+                                                    src={s.playback_url}
+                                                    alt={s.caption ?? 'Story preview'}
+                                                    className="h-14 w-14 rounded-[10px] object-cover border"
+                                                />
+                                            ) : null}
+                                            <div>
+                                                <p className="font-medium">{s.caption ?? s.public_id}</p>
+                                                <p className="text-xs cp-text-muted">
+                                                    {s.access_mode} • Reach: {s.views_count} unique viewer(s)
+                                                </p>
+                                            </div>
                                         </div>
-                                        <StatusChip
-                                            label={s.is_active ? 'Live (24h)' : 'Private Archive'}
-                                            tone={s.is_active ? 'success' : 'neutral'}
-                                        />
+                                        <div className="flex items-center gap-2">
+                                            <StatusChip
+                                                label={s.is_active ? 'Live (24h)' : 'Private Archive'}
+                                                tone={s.is_active ? 'success' : 'neutral'}
+                                            />
+                                            <Button
+                                                variant="destructive"
+                                                onClick={() => router.delete(`/stories/${s.public_id}`)}
+                                            >
+                                                Delete
+                                            </Button>
+                                        </div>
                                     </div>
                                 ))}
                             </div>
@@ -634,7 +664,60 @@ export default function Studio({
                                     <option value="paid_sending">Paid sending</option>
                                 </select>
                             </FormField>
+                            <FormField id="cp_call" label="1:1 Call policy">
+                                <select
+                                    id="cp_call"
+                                    value={profileForm.data.call_policy}
+                                    onChange={(e) =>
+                                        profileForm.setData(
+                                            'call_policy',
+                                            e.target.value as StudioProfile['call_policy']
+                                        )
+                                    }
+                                    className="cp-input"
+                                >
+                                    <option value="off">Calls Disabled</option>
+                                    <option value="approved_contacts">All Eligible Fans</option>
+                                    <option value="subscribers_only">Active Subscribers Only</option>
+                                </select>
+                            </FormField>
                         </div>
+
+                        {profileForm.data.message_policy === 'paid_sending' && (
+                            <div
+                                className="grid gap-4 sm:grid-cols-2 rounded-[12px] border p-4"
+                                style={{ borderColor: 'var(--cp-border)' }}
+                            >
+                                <FormField
+                                    id="cp_paid_msg_price"
+                                    label="Paid message price (minor cents)"
+                                    helpText="e.g. 500 = $5.00 per fan message"
+                                >
+                                    <input
+                                        id="cp_paid_msg_price"
+                                        type="number"
+                                        min={100}
+                                        max={50000}
+                                        value={profileForm.data.paid_message_send_price_minor}
+                                        onChange={(e) =>
+                                            profileForm.setData('paid_message_send_price_minor', Number(e.target.value))
+                                        }
+                                        className="cp-input"
+                                    />
+                                </FormField>
+                                <label className="flex items-center gap-2.5 pt-6 text-sm cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={profileForm.data.paid_send_subscriber_exempt}
+                                        onChange={(e) =>
+                                            profileForm.setData('paid_send_subscriber_exempt', e.target.checked)
+                                        }
+                                        className="h-4 w-4"
+                                    />
+                                    <span>Exempt active subscribers from pay-to-send fee</span>
+                                </label>
+                            </div>
+                        )}
 
                         <div className="grid gap-4 sm:grid-cols-2">
                             <FormField id="cp_loc" label="Location label (optional)">

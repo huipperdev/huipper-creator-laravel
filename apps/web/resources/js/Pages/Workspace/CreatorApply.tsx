@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { Button } from '@/components/ui/Button';
@@ -32,15 +32,45 @@ export default function CreatorApply({
     const { auth } = usePage<SharedPageProps>().props;
     const user = auth.user!;
 
+    const [kycUploading, setKycUploading] = useState(false);
+    const [kycStatus, setKycStatus] = useState<string | null>(null);
+
     const form = useForm({
         requested_display_name: latestApplication?.requested_display_name ?? user.display_name,
         requested_username: latestApplication?.requested_username ?? user.username,
         bio: latestApplication?.bio ?? '',
         country_code: latestApplication?.country_code ?? 'US',
         category_public_id: categories[0]?.public_id ?? '',
+        verification_evidence_media_public_id: '',
         creator_terms_accepted: false,
         community_rules_accepted: false,
     });
+
+    const uploadKycDoc = async (file: File) => {
+        setKycUploading(true);
+        setKycStatus(null);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+            const res = await fetch('/creator/apply/upload-kyc', {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                body: fd,
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setKycStatus(data?.message ?? 'Upload failed.');
+            } else {
+                form.setData('verification_evidence_media_public_id', data.media_public_id);
+                setKycStatus(`Uploaded private KYC evidence (${data.media_public_id}).`);
+            }
+        } catch {
+            setKycStatus('Network error while uploading KYC evidence.');
+        } finally {
+            setKycUploading(false);
+        }
+    };
 
     return (
         <WorkspaceLayout title="Apply to Become a Creator">
@@ -162,6 +192,27 @@ export default function CreatorApply({
                                 onChange={(e) => form.setData('bio', e.target.value)}
                                 className="cp-input"
                             />
+                        </FormField>
+
+                        <FormField
+                            id="kyc_doc"
+                            label="Identity / Verification Document (optional JPG, PNG, WebP)"
+                            helpText="Stored privately in encrypted quarantine for admin verification review only."
+                            error={form.errors.verification_evidence_media_public_id}
+                        >
+                            <input
+                                id="kyc_doc"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                disabled={kycUploading}
+                                onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (f) void uploadKycDoc(f);
+                                }}
+                                className="cp-input text-xs"
+                            />
+                            {kycUploading && <p className="text-xs cp-text-muted mt-1">Scanning & encrypting document…</p>}
+                            {kycStatus && <p className="text-xs mt-1" style={{ color: 'var(--cp-primary)' }}>{kycStatus}</p>}
                         </FormField>
 
                         <div className="space-y-2 rounded-[12px] border p-4 text-sm">

@@ -387,6 +387,15 @@ final readonly class CommerceCheckoutAndBillingService
                     ]
                 );
 
+                $buyerModel = User::query()->find($lockedOrder->buyer_user_id);
+                if ($buyerModel !== null) {
+                    $bonusDays = app(ReferralProgramService::class)->redeemBonusAccessDays($buyerModel, $subscription);
+                    if ($bonusDays > 0) {
+                        $subscription->refresh();
+                        $periodEnd = $subscription->paid_through_at_utc ?? $periodEnd;
+                    }
+                }
+
                 $this->outboxRecorder->record(
                     eventType: 'SubscriptionChanged',
                     aggregateType: 'subscription',
@@ -542,10 +551,20 @@ final readonly class CommerceCheckoutAndBillingService
                 ]);
             }
 
+            $providerRefundId = 're_'.strtolower(Str::random(18));
+            if ($lockedOrder->provider === 'stripe_connect' && ! empty($lockedOrder->provider_transaction_id)) {
+                $refundResult = app(\App\Domains\Commerce\Adapters\StripeConnectAdapter::class)->createRefund(
+                    paymentIntentOrChargeId: (string) $lockedOrder->provider_transaction_id,
+                    amountMinor: $refundAmountMinor,
+                    refundIdempotencyKey: 'ref_'.$lockedOrder->public_id.'_'.$refundAmountMinor.'_'.($lockedOrder->refunded_amount_minor),
+                );
+                $providerRefundId = $refundResult['refund_id'];
+            }
+
             $refund = Refund::query()->create([
                 'order_id' => $lockedOrder->id,
                 'provider' => $lockedOrder->provider,
-                'provider_refund_id' => 're_'.strtolower(Str::random(18)),
+                'provider_refund_id' => $providerRefundId,
                 'amount_minor' => $refundAmountMinor,
                 'currency' => $lockedOrder->currency,
                 'status' => 'confirmed',

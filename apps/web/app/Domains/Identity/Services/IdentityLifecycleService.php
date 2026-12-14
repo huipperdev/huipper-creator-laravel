@@ -16,6 +16,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 final readonly class IdentityLifecycleService
@@ -150,13 +151,41 @@ final readonly class IdentityLifecycleService
         ?string $platform = null,
     ): array {
         $normalizedEmail = strtolower(trim($email));
+        $lockKey = 'auth_login:'.sha1($normalizedEmail.'|'.($request->ip() ?? 'unknown'));
+        $maxAttempts = max(1, (int) config('security.login_max_attempts', 5));
+        $lockoutSeconds = max(60, (int) config('security.login_lockout_seconds', 900));
+
+        if (RateLimiter::tooManyAttempts($lockKey, $maxAttempts)) {
+            $retryAfter = RateLimiter::availableIn($lockKey);
+            throw ValidationException::withMessages([
+                'email' => ["Too many failed login attempts. Try again in {$retryAfter} seconds."],
+            ])->status(429);
+        }
+
         $user = User::query()->where('email_normalized', $normalizedEmail)->first();
 
         if ($user === null || ! Hash::check($password, $user->password)) {
+            RateLimiter::hit($lockKey, $lockoutSeconds);
+            $attempts = RateLimiter::attempts($lockKey);
+            if ($user !== null) {
+                $this->auditLogger->record(
+                    actor: $user,
+                    action: $attempts >= $maxAttempts ? 'auth.lockout_triggered' : 'auth.login_failed',
+                    targetType: 'user',
+                    targetPublicId: $user->public_id,
+                    reason: $attempts >= $maxAttempts
+                        ? "Account login locked out after {$attempts} failed attempts"
+                        : "Failed password attempt ({$attempts}/{$maxAttempts})",
+                    afterState: ['ip' => $request->ip(), 'attempts' => $attempts],
+                );
+            }
+
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials do not match our records.'],
             ]);
         }
+
+        RateLimiter::clear($lockKey);
 
         if (in_array($user->account_state, ['suspended', 'deletion_requested', 'deleted'], true)) {
             throw ValidationException::withMessages([

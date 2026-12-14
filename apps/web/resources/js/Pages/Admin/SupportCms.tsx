@@ -85,11 +85,34 @@ export default function AdminSupportCms({
         }
     };
 
-    const resolveTicket = (publicId: string) => {
-        const replyBody = window.prompt('Optional reply to user (leave blank to just resolve):') ?? '';
-        router.post(`/admin/support-cms/tickets/${publicId}`, {
-            status: 'resolved',
-            reply_body: replyBody || null,
+    const [activeTicketId, setActiveTicketId] = React.useState<string | null>(null);
+    const [ticketReplyBody, setTicketReplyBody] = React.useState('');
+    const [ticketStatus, setTicketStatus] = React.useState<'open' | 'in_progress' | 'resolved' | 'closed'>('in_progress');
+    const [ticketInternalNote, setTicketInternalNote] = React.useState(false);
+    const [testRecipient, setTestRecipient] = React.useState('');
+
+    const submitTicketUpdate = (e: React.FormEvent, publicId: string) => {
+        e.preventDefault();
+        router.post(
+            `/admin/support-cms/tickets/${publicId}`,
+            {
+                status: ticketStatus,
+                reply_body: ticketReplyBody.trim() || null,
+                is_internal_note: ticketInternalNote,
+            },
+            {
+                onSuccess: () => {
+                    setActiveTicketId(null);
+                    setTicketReplyBody('');
+                    setTicketInternalNote(false);
+                },
+            },
+        );
+    };
+
+    const sendTestEmail = () => {
+        router.post(`/admin/support-cms/email-templates/${emailForm.data.template_key}/test`, {
+            recipient_email: testRecipient.trim() || null,
         });
     };
 
@@ -117,27 +140,77 @@ export default function AdminSupportCms({
                     tickets.map((t) => (
                         <div
                             key={t.public_id}
-                            className="flex flex-wrap items-center justify-between gap-2 border-b py-2.5 text-sm"
+                            className="space-y-3 border-b py-3 text-sm"
                             style={{ borderColor: 'var(--cp-border)' }}
                         >
-                            <div>
-                                <p className="font-medium">{t.subject}</p>
-                                <p className="text-xs cp-text-muted">
-                                    @{t.username} • {t.category} • priority: {t.priority}
-                                </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <StatusChip label={t.status} tone={t.status === 'resolved' ? 'success' : 'primary'} />
-                                {t.status !== 'resolved' && (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <p className="font-medium">{t.subject}</p>
+                                    <p className="text-xs cp-text-muted">
+                                        @{t.username} • {t.category} • priority: {t.priority}
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <StatusChip label={t.status} tone={t.status === 'resolved' ? 'success' : 'primary'} />
                                     <button
                                         type="button"
-                                        onClick={() => resolveTicket(t.public_id)}
+                                        onClick={() => {
+                                            setActiveTicketId(activeTicketId === t.public_id ? null : t.public_id);
+                                            setTicketStatus((t.status as 'open' | 'in_progress' | 'resolved' | 'closed') || 'in_progress');
+                                        }}
                                         className="cp-btn-secondary rounded-[8px] px-3 py-1 text-xs font-medium"
                                     >
-                                        Reply & Resolve
+                                        {activeTicketId === t.public_id ? 'Close' : 'Manage / Reply'}
                                     </button>
-                                )}
+                                </div>
                             </div>
+                            {activeTicketId === t.public_id && (
+                                <form
+                                    onSubmit={(e) => submitTicketUpdate(e, t.public_id)}
+                                    className="rounded-[10px] border p-3 space-y-2.5 text-xs"
+                                    style={{ borderColor: 'var(--cp-border)' }}
+                                >
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <select
+                                            value={ticketStatus}
+                                            onChange={(e) =>
+                                                setTicketStatus(e.target.value as 'open' | 'in_progress' | 'resolved' | 'closed')
+                                            }
+                                            className="cp-input py-1 text-xs w-40"
+                                        >
+                                            <option value="open">Open</option>
+                                            <option value="in_progress">In Progress</option>
+                                            <option value="resolved">Resolved</option>
+                                            <option value="closed">Closed</option>
+                                        </select>
+                                        <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+                                            <input
+                                                type="checkbox"
+                                                checked={ticketInternalNote}
+                                                onChange={(e) => setTicketInternalNote(e.target.checked)}
+                                            />
+                                            <span>Staff-only internal note (hidden from user)</span>
+                                        </label>
+                                    </div>
+                                    <textarea
+                                        rows={2}
+                                        value={ticketReplyBody}
+                                        onChange={(e) => setTicketReplyBody(e.target.value)}
+                                        placeholder={
+                                            ticketInternalNote
+                                                ? 'Write internal staff escalation note...'
+                                                : 'Write reply visible to user...'
+                                        }
+                                        className="cp-input w-full text-xs"
+                                    />
+                                    <button
+                                        type="submit"
+                                        className="cp-btn-primary rounded-[8px] px-3 py-1.5 text-xs font-semibold"
+                                    >
+                                        Save Ticket Update
+                                    </button>
+                                </form>
+                            )}
                         </div>
                     ))
                 )}
@@ -247,13 +320,29 @@ export default function AdminSupportCms({
                             className="cp-input w-full text-sm"
                             required
                         />
-                        <button
-                            type="submit"
-                            disabled={emailForm.processing}
-                            className="cp-btn-primary rounded-[10px] px-4 py-2 text-sm font-medium"
-                        >
-                            Save Email Template
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="submit"
+                                disabled={emailForm.processing}
+                                className="cp-btn-primary rounded-[10px] px-4 py-2 text-sm font-medium"
+                            >
+                                Save Email Template
+                            </button>
+                            <input
+                                type="email"
+                                value={testRecipient}
+                                onChange={(e) => setTestRecipient(e.target.value)}
+                                placeholder="Test email recipient (defaults to you)"
+                                className="cp-input text-xs w-64"
+                            />
+                            <button
+                                type="button"
+                                onClick={sendTestEmail}
+                                className="cp-btn-secondary rounded-[10px] px-4 py-2 text-xs font-semibold"
+                            >
+                                Send Test Email
+                            </button>
+                        </div>
                     </form>
 
                     <div className="rounded-[12px] border p-4 space-y-2" style={{ borderColor: 'var(--cp-border)' }}>

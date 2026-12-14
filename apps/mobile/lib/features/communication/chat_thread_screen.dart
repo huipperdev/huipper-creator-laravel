@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../bootstrap/bootstrap_service.dart';
+import '../account/account_settings_and_legal_screens.dart';
+import '../content/mobile_media_upload_service.dart';
 import 'communication_models.dart';
 import 'mobile_rtc_stage_screen.dart';
 
@@ -56,10 +58,16 @@ class ChatThreadScreen extends ConsumerStatefulWidget {
 
 class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   final _composerCtrl = TextEditingController();
+  final _lockPriceCtrl = TextEditingController(text: '499');
   final _uuid = const Uuid();
   List<ChatMessageItem> _messages = const [];
+  final List<String> _pendingMediaIds = [];
   bool _loading = true;
   bool _sending = false;
+  bool _lockMessage = false;
+  bool _paidSendMode = false;
+  bool _paidSendAck = false;
+  DateTime _lastTypingAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -75,7 +83,35 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   @override
   void dispose() {
     _composerCtrl.dispose();
+    _lockPriceCtrl.dispose();
     super.dispose();
+  }
+
+  void _emitTyping() {
+    final now = DateTime.now();
+    if (now.difference(_lastTypingAt).inSeconds < 3) return;
+    _lastTypingAt = now;
+    ref
+        .read(apiClientProvider)
+        .postJson('/conversations/${widget.conversation.publicId}/typing')
+        .catchError((_) => <String, dynamic>{});
+  }
+
+  Future<void> _attachMedia() async {
+    try {
+      final id = await ref
+          .read(mobileMediaUploadServiceProvider)
+          .pickAndUploadImage(purpose: 'message_media');
+      if (id != null && id.isNotEmpty && mounted) {
+        setState(() => _pendingMediaIds.add(id));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Attachment failed: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _loadMessages() async {
@@ -105,18 +141,46 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
 
   Future<void> _sendMessage() async {
     final body = _composerCtrl.text.trim();
-    if (body.isEmpty || _sending) return;
+    if ((body.isEmpty && _pendingMediaIds.isEmpty) || _sending) return;
+    if (_paidSendMode && !_paidSendAck) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please acknowledge non-guaranteed reply before paying to send.'),
+        ),
+      );
+      return;
+    }
     setState(() => _sending = true);
     try {
       final api = ref.read(apiClientProvider);
-      await api.postJson(
-        '/conversations/${widget.conversation.publicId}/messages',
-        data: {
-          'body': body,
-          'client_message_uuid': _uuid.v4(),
-        },
-      );
+      if (_paidSendMode) {
+        await api.postJson(
+          '/conversations/${widget.conversation.publicId}/paid-send',
+          data: {
+            'body': body,
+            'client_message_uuid': _uuid.v4(),
+            'non_guaranteed_reply_acknowledged': true,
+          },
+        );
+      } else {
+        await api.postJson(
+          '/conversations/${widget.conversation.publicId}/messages',
+          data: {
+            'body': body,
+            'client_message_uuid': _uuid.v4(),
+            if (_lockMessage) 'is_locked': true,
+            if (_lockMessage)
+              'unlock_price_minor': int.tryParse(_lockPriceCtrl.text.trim()) ?? 499,
+            if (_pendingMediaIds.isNotEmpty) 'media_public_ids': List.of(_pendingMediaIds),
+          },
+        );
+      }
       _composerCtrl.clear();
+      setState(() {
+        _pendingMediaIds.clear();
+        _lockMessage = false;
+        _paidSendAck = false;
+      });
       await _loadMessages();
     } catch (e) {
       if (mounted) {
@@ -252,11 +316,27 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                                               fontWeight: FontWeight.bold,
                                             ),
                                       ),
-                                      Text(
-                                        m.deliveryStatus,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall,
+                                      Row(
+                                        children: [
+                                          Text(
+                                            m.deliveryStatus,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall,
+                                          ),
+                                          IconButton(
+                                            visualDensity: VisualDensity.compact,
+                                            iconSize: 16,
+                                            tooltip: 'Report message',
+                                            onPressed: () => showReportTargetDialog(
+                                              context: context,
+                                              ref: ref,
+                                              targetType: 'message',
+                                              targetPublicId: m.publicId,
+                                            ),
+                                            icon: const Icon(Icons.flag_outlined),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
@@ -296,23 +376,83 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
           ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _composerCtrl,
-                      decoration: const InputDecoration(
-                        hintText: 'Write a message...',
-                        border: OutlineInputBorder(),
-                        isDense: true,
+                  Row(
+                    children: [
+                      FilterChip(
+                        label: const Text('Lock (Mode A)'),
+                        selected: _lockMessage,
+                        onSelected: (v) => setState(() {
+                          _lockMessage = v;
+                          if (v) _paidSendMode = false;
+                        }),
+                      ),
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        label: const Text('Paid Send (Mode B)'),
+                        selected: _paidSendMode,
+                        onSelected: (v) => setState(() {
+                          _paidSendMode = v;
+                          if (v) _lockMessage = false;
+                        }),
+                      ),
+                      if (_pendingMediaIds.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Chip(label: Text('${_pendingMediaIds.length} media')),
+                      ],
+                    ],
+                  ),
+                  if (_lockMessage)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: TextField(
+                        controller: _lockPriceCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Unlock price (minor cents)',
+                          isDense: true,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _sending ? null : _sendMessage,
-                    child: const Icon(Icons.send),
+                  if (_paidSendMode)
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: _paidSendAck,
+                      onChanged: (v) => setState(() => _paidSendAck = v == true),
+                      title: const Text(
+                        'I understand paying delivers my message and does not guarantee a reply.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Attach image',
+                        onPressed: _attachMedia,
+                        icon: const Icon(Icons.attach_file),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _composerCtrl,
+                          onChanged: (_) => _emitTyping(),
+                          decoration: const InputDecoration(
+                            hintText: 'Write a message...',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: _sending ? null : _sendMessage,
+                        child: const Icon(Icons.send),
+                      ),
+                    ],
                   ),
                 ],
               ),

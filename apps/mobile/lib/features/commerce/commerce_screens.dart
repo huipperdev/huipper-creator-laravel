@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'commerce_models.dart';
 import 'commerce_repository.dart';
+import 'native_store_billing_service.dart';
 
 /// PRD Section 13 & INT-14:
 /// Never shows a misleading purchase button or web-checkout bypass when native store catalog mapping is not ready.
@@ -102,12 +103,11 @@ class _FanSubscriptionsViewState extends ConsumerState<FanSubscriptionsView> {
 
   Future<void> _restore() async {
     try {
-      final count = await ref.read(commerceRepositoryProvider).restorePurchases(
-        store: 'google_play',
-        transactions: const [],
-      );
+      final outcome = await ref
+          .read(nativeStoreBillingServiceProvider)
+          .restoreStorePurchases();
       if (!mounted) return;
-      setState(() => _statusMessage = 'Restore check complete ($count reconciled).');
+      setState(() => _statusMessage = outcome.message);
       await _load();
     } catch (e) {
       if (!mounted) return;

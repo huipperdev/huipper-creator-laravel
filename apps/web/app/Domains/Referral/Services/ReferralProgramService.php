@@ -8,6 +8,8 @@ use App\Domains\Referral\Models\ReferralAttribution;
 use App\Domains\Referral\Models\ReferralCode;
 use App\Domains\Referral\Models\ReferralProgram;
 use App\Domains\Referral\Models\ReferralReward;
+use App\Domains\Subscription\Models\Entitlement;
+use App\Domains\Subscription\Models\Subscription;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -182,6 +184,65 @@ final readonly class ReferralProgramService
             ]);
 
             return $reward;
+        });
+    }
+
+    /**
+     * PRD Section 18: Automatically redeems earned non-cash `bonus_access_days` rewards onto a user's
+     * active subscription period and entitlement expiry, returning total bonus days applied.
+     */
+    public function redeemBonusAccessDays(User $user, Subscription $subscription): int
+    {
+        return DB::transaction(function () use ($user, $subscription): int {
+            $rewards = ReferralReward::query()
+                ->where('recipient_user_id', $user->id)
+                ->where('reward_type', 'bonus_access_days')
+                ->where('status', 'granted')
+                ->lockForUpdate()
+                ->get();
+
+            if ($rewards->isEmpty()) {
+                return 0;
+            }
+
+            $totalBonusDays = (int) $rewards->sum('reward_value');
+            if ($totalBonusDays <= 0) {
+                return 0;
+            }
+
+            $now = now()->utc();
+            $newPeriodEnd = ($subscription->current_period_end_utc ?? $now)->copy()->addDays($totalBonusDays);
+
+            $subscription->update([
+                'current_period_end_utc' => $newPeriodEnd,
+                'paid_through_at_utc' => $newPeriodEnd,
+            ]);
+
+            Entitlement::query()
+                ->where('user_id', $user->id)
+                ->where('creator_user_id', $subscription->creator_user_id)
+                ->where('grant_type', 'subscription')
+                ->where('status', 'active')
+                ->update(['expires_at_utc' => $newPeriodEnd]);
+
+            ReferralReward::query()
+                ->whereIn('id', $rewards->pluck('id'))
+                ->update([
+                    'status' => 'redeemed',
+                    'redeemed_at_utc' => $now,
+                    'redeemed_subscription_id' => $subscription->id,
+                ]);
+
+            $this->auditLogger->record(
+                actor: $user,
+                action: 'referral.bonus_days_redeemed',
+                targetType: 'subscription',
+                targetPublicId: $subscription->public_id,
+                reason: "Applied {$totalBonusDays} referral bonus access day(s) to subscription",
+                afterState: ['bonus_days' => $totalBonusDays, 'new_period_end_utc' => $newPeriodEnd->toIso8601String()],
+            );
+
+            return $totalBonusDays;
         });
     }
 

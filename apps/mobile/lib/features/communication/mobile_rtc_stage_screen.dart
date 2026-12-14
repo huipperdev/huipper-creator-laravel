@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap/bootstrap_service.dart';
+import '../account/account_settings_and_legal_screens.dart';
 
 /// Server-minted short-lived (5-minute) Agora RTC session credentials.
 class RtcSessionCredentials {
@@ -83,18 +85,77 @@ class _MobileRtcStageScreenState extends ConsumerState<MobileRtcStageScreen> {
   String _state = 'connecting';
   bool _micMuted = false;
   bool _camOff = false;
+  bool _chatDisabled = false;
+  bool _reconnecting = false;
+  Timer? _renewTimer;
 
   @override
   void initState() {
     super.initState();
     _join();
+    _renewTimer = Timer.periodic(const Duration(minutes: 4), (_) => _renewToken());
   }
 
   @override
   void dispose() {
+    _renewTimer?.cancel();
     widget.engine.leave();
     _chatCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _renewToken() async {
+    try {
+      final api = ref.read(apiClientProvider);
+      if (widget.livePublicId != null) {
+        await api.postJson('/live/${widget.livePublicId}/renew');
+      } else if (widget.callPublicId != null) {
+        await api.postJson('/calls/${widget.callPublicId}/token');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleHostChat() async {
+    if (widget.livePublicId == null) return;
+    final next = !_chatDisabled;
+    try {
+      await ref.read(apiClientProvider).postJson(
+        '/live/${widget.livePublicId}/chat-toggle',
+        data: {'chat_disabled': next},
+      );
+      if (mounted) setState(() => _chatDisabled = next);
+    } catch (_) {}
+  }
+
+  Future<void> _toggleHostReconnect() async {
+    if (widget.livePublicId == null) return;
+    final next = !_reconnecting;
+    try {
+      await ref.read(apiClientProvider).postJson(
+        '/live/${widget.livePublicId}/${next ? 'reconnecting' : 'reconnected'}',
+      );
+      if (mounted) setState(() => _reconnecting = next);
+    } catch (_) {}
+  }
+
+  Future<void> _requestVideoUpgrade() async {
+    if (widget.callPublicId == null) return;
+    try {
+      await ref
+          .read(apiClientProvider)
+          .postJson('/calls/${widget.callPublicId}/video-upgrade/request');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Video upgrade request sent.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Video upgrade unavailable: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _join() async {
@@ -125,6 +186,8 @@ class _MobileRtcStageScreenState extends ConsumerState<MobileRtcStageScreen> {
     await widget.engine.leave();
     if (widget.callPublicId != null) {
       await ref.read(apiClientProvider).postJson('/calls/${widget.callPublicId}/end').catchError((_) => <String, dynamic>{});
+    } else if (widget.livePublicId != null && widget.credentials.role == 'publisher') {
+      await ref.read(apiClientProvider).postJson('/live/${widget.livePublicId}/end').catchError((_) => <String, dynamic>{});
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -138,6 +201,35 @@ class _MobileRtcStageScreenState extends ConsumerState<MobileRtcStageScreen> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
+          if (widget.livePublicId != null && !isPublisher)
+            IconButton(
+              tooltip: 'Report Live Stream',
+              onPressed: () => showReportTargetDialog(
+                context: context,
+                ref: ref,
+                targetType: 'live_session',
+                targetPublicId: widget.livePublicId!,
+              ),
+              icon: const Icon(Icons.flag_outlined),
+            ),
+          if (widget.livePublicId != null && isPublisher) ...[
+            IconButton(
+              tooltip: _chatDisabled ? 'Enable Chat' : 'Disable Chat',
+              onPressed: _toggleHostChat,
+              icon: Icon(_chatDisabled ? Icons.comments_disabled : Icons.chat_outlined),
+            ),
+            IconButton(
+              tooltip: _reconnecting ? 'Resume Stream' : 'Pause / Reconnect',
+              onPressed: _toggleHostReconnect,
+              icon: Icon(_reconnecting ? Icons.play_arrow : Icons.sync_problem_outlined),
+            ),
+          ],
+          if (widget.callPublicId != null)
+            IconButton(
+              tooltip: 'Request Video Upgrade',
+              onPressed: _requestVideoUpgrade,
+              icon: const Icon(Icons.video_call_outlined),
+            ),
           IconButton(
             tooltip: 'Leave',
             onPressed: _leave,

@@ -16,7 +16,10 @@ class MobileMediaUploadService {
   final CreatorApiClient apiClient;
   final ImagePicker _picker;
 
-  Future<String?> pickAndUploadImage({required String purpose}) async {
+  Future<String?> pickAndUploadImage({
+    required String purpose,
+    void Function(double progress)? onProgress,
+  }) async {
     final file = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 90);
     if (file == null) return null;
     final bytes = await file.readAsBytes();
@@ -25,10 +28,14 @@ class MobileMediaUploadService {
       filename: file.name,
       mimeType: _inferMime(file.name, fallback: 'image/jpeg'),
       purpose: purpose,
+      onProgress: onProgress,
     );
   }
 
-  Future<String?> pickAndUploadVideo({required String purpose}) async {
+  Future<String?> pickAndUploadVideo({
+    required String purpose,
+    void Function(double progress)? onProgress,
+  }) async {
     final file = await _picker.pickVideo(source: ImageSource.gallery);
     if (file == null) return null;
     final bytes = await file.readAsBytes();
@@ -37,6 +44,7 @@ class MobileMediaUploadService {
       filename: file.name,
       mimeType: _inferMime(file.name, fallback: 'video/mp4'),
       purpose: purpose,
+      onProgress: onProgress,
     );
   }
 
@@ -46,6 +54,7 @@ class MobileMediaUploadService {
     required String mimeType,
     required String purpose,
     String? altText,
+    void Function(double progress)? onProgress,
   }) async {
     final checksum = sha256.convert(bytes).toString();
     final initRes = await apiClient.postJson(
@@ -64,8 +73,17 @@ class MobileMediaUploadService {
     const chunkSize = 1024 * 1024;
     for (var offset = 0; offset < bytes.length; offset += chunkSize) {
       final end = (offset + chunkSize > bytes.length) ? bytes.length : offset + chunkSize;
-      await apiClient.putBytes('/uploads/$uploadId/chunk', bytes.sublist(offset, end));
+      await apiClient.putBytes(
+        '/uploads/$uploadId/chunk',
+        bytes.sublist(offset, end),
+        onSendProgress: (sent, _) {
+          if (bytes.isNotEmpty) {
+            onProgress?.call(((offset + sent) / bytes.length).clamp(0.0, 1.0));
+          }
+        },
+      );
     }
+    onProgress?.call(1.0);
 
     final doneRes = await apiClient.postJson(
       '/uploads/$uploadId/complete',

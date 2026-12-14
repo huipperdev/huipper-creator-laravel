@@ -94,17 +94,53 @@ export default function PostDetail({
                                         <span className="font-semibold">@{c.author.username}</span>
                                         <div className="flex items-center gap-3 text-xs">
                                             {isAuthenticated && c.state === 'visible' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setReplyingTo(c.public_id);
-                                                        form.setData('parent_public_id', c.public_id);
-                                                    }}
-                                                    className="cp-link"
-                                                >
-                                                    Reply
-                                                </button>
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setReplyingTo(c.public_id);
+                                                            form.setData('parent_public_id', c.public_id);
+                                                        }}
+                                                        className="cp-link"
+                                                    >
+                                                        Reply
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            router.post('/reports', {
+                                                                target_type: 'comment',
+                                                                target_public_id: c.public_id,
+                                                                reason_code: 'policy_violation',
+                                                                details: 'Reported comment on post detail',
+                                                            })
+                                                        }
+                                                        className="cp-text-muted hover:underline"
+                                                    >
+                                                        Report
+                                                    </button>
+                                                </>
                                             )}
+                                            {auth.user &&
+                                                auth.user.public_id === c.author.public_id &&
+                                                c.state === 'visible' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const nextBody = window.prompt('Edit comment:', c.body);
+                                                            if (nextBody && nextBody.trim()) {
+                                                                router.patch(
+                                                                    `/comments/${c.public_id}`,
+                                                                    { body: nextBody.trim() },
+                                                                    { preserveScroll: true }
+                                                                );
+                                                            }
+                                                        }}
+                                                        className="cp-link"
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                )}
                                             {auth.user &&
                                                 (auth.user.public_id === c.author.public_id ||
                                                     auth.user.public_id === post.creator.public_id) &&
@@ -129,7 +165,24 @@ export default function PostDetail({
                                         <div className="ml-4 mt-2 space-y-2 border-l pl-3">
                                             {c.replies.map((r) => (
                                                 <div key={r.public_id} className="text-xs space-y-0.5">
-                                                    <span className="font-semibold">@{r.author.username}</span>
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="font-semibold">@{r.author.username}</span>
+                                                        {auth.user &&
+                                                            (auth.user.public_id === r.author.public_id ||
+                                                                auth.user.public_id === post.creator.public_id) && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        router.delete(`/comments/${r.public_id}`, {
+                                                                            preserveScroll: true,
+                                                                        })
+                                                                    }
+                                                                    style={{ color: 'var(--cp-error)' }}
+                                                                >
+                                                                    Delete
+                                                                </button>
+                                                            )}
+                                                    </div>
                                                     <p className="cp-text-muted">{r.body}</p>
                                                 </div>
                                             ))}

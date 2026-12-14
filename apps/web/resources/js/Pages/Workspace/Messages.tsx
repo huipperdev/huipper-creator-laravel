@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Lock, Phone, PhoneCall, PhoneOff, Send, Unlock, Video } from 'lucide-react';
+import { Ban, Flag, Lock, Paperclip, Phone, PhoneCall, PhoneOff, Send, Unlock, Video } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { StatusChip } from '@/components/ui/FormField';
 import { AgoraLiveStage } from '@/components/realtime/AgoraLiveStage';
@@ -9,10 +9,17 @@ import type { SharedPageProps } from '@/types/platform';
 
 interface ConversationItem {
     public_id: string;
+    counterparty_public_id?: string;
     counterparty_name: string;
     counterparty_username: string;
     unread_count: number;
     is_locked_by_moderation: boolean;
+}
+
+interface MessageAttachment {
+    media_public_id: string;
+    media_kind: string;
+    playback_url: string;
 }
 
 interface MessageItem {
@@ -23,6 +30,7 @@ interface MessageItem {
     is_unlocked: boolean;
     unlock_price_minor: number | null;
     body: string | null;
+    attachments?: MessageAttachment[];
     delivery_status: string;
     created_at_utc: string;
 }
@@ -32,6 +40,8 @@ interface ActiveCallState {
     call_type: 'audio' | 'video';
     status: 'ringing' | 'active';
     is_callee: boolean;
+    video_upgrade_pending?: boolean;
+    video_upgrade_requested_by_other?: boolean;
     rtc: {
         app_id: string;
         channel_name: string;
@@ -62,6 +72,10 @@ export default function Messages({
     const [liveMessages, setLiveMessages] = useState<MessageItem[]>(messages);
     const [lockReply, setLockReply] = useState(false);
     const [unlockPriceDollars, setUnlockPriceDollars] = useState('4.99');
+    const [pendingMediaIds, setPendingMediaIds] = useState<string[]>([]);
+    const [uploadingMedia, setUploadingMedia] = useState(false);
+    const [otherTyping, setOtherTyping] = useState<string | null>(null);
+    const lastTypingEmitRef = useRef<number>(0);
 
     useEffect(() => {
         setLiveMessages(messages);
@@ -95,10 +109,17 @@ export default function Messages({
         channel.listen('.realtime.call_ringing', () => {
             router.reload({ only: ['activeCall'] });
         });
+        channel.listen('.realtime.typing', (event: { payload?: { conversation_public_id?: string; sender_username?: string } }) => {
+            if (event.payload?.conversation_public_id === activeConversationPublicId) {
+                setOtherTyping(event.payload.sender_username ?? 'User');
+                window.setTimeout(() => setOtherTyping(null), 3500);
+            }
+        });
 
         return () => {
             channel.stopListening('.messaging.message_received');
             channel.stopListening('.realtime.call_ringing');
+            channel.stopListening('.realtime.typing');
         };
     }, [auth.user?.public_id, realtime, activeConversationPublicId]);
 
@@ -111,9 +132,41 @@ export default function Messages({
 
     const activeConversation = conversations.find((c) => c.public_id === activeConversationPublicId);
 
+    const emitTyping = () => {
+        if (!activeConversationPublicId) return;
+        const now = Date.now();
+        if (now - lastTypingEmitRef.current < 3000) return;
+        lastTypingEmitRef.current = now;
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+        void fetch(`/messages/${activeConversationPublicId}/typing`, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+        });
+    };
+
+    const uploadAttachment = async (file: File) => {
+        setUploadingMedia(true);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+            const res = await fetch('/messages/upload-media', {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                body: fd,
+            });
+            const data = await res.json();
+            if (res.ok && data.media_public_id) {
+                setPendingMediaIds((prev) => [...prev, data.media_public_id]);
+            }
+        } finally {
+            setUploadingMedia(false);
+        }
+    };
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!activeConversationPublicId || !form.data.body.trim()) return;
+        if (!activeConversationPublicId || (!form.data.body.trim() && pendingMediaIds.length === 0)) return;
 
         if (requiresPaidSend && !isCreatorInActiveThread) {
             form.post(`/messages/${activeConversationPublicId}/paid-send`, {
@@ -129,11 +182,13 @@ export default function Messages({
                 body: form.data.body,
                 is_locked: isCreatorInActiveThread && lockReply,
                 unlock_price_minor: isCreatorInActiveThread && lockReply ? minor : null,
+                media_public_ids: pendingMediaIds,
             },
             {
                 onSuccess: () => {
                     form.reset('body');
                     setLockReply(false);
+                    setPendingMediaIds([]);
                 },
             },
         );
@@ -215,6 +270,17 @@ export default function Messages({
                                         <Video className="h-3.5 w-3.5" />
                                         <span>Video Call</span>
                                     </button>
+                                    {activeConversation?.counterparty_public_id && (
+                                        <button
+                                            type="button"
+                                            title="Block user"
+                                            onClick={() => router.post(`/users/${activeConversation.counterparty_public_id}/block`)}
+                                            className="cp-btn-secondary inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-xs font-medium"
+                                        >
+                                            <Ban className="h-3.5 w-3.5" />
+                                            <span>Block</span>
+                                        </button>
+                                    )}
                                 </div>
                             </div>
 
@@ -250,6 +316,33 @@ export default function Messages({
                                                     </button>
                                                 </>
                                             )}
+                                            {activeCall.status === 'active' && activeCall.call_type === 'audio' && !activeCall.video_upgrade_pending && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/request`)}
+                                                    className="cp-btn-secondary rounded-[8px] px-3 py-1 text-xs font-medium"
+                                                >
+                                                    Request Video
+                                                </button>
+                                            )}
+                                            {activeCall.video_upgrade_requested_by_other && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/respond`, { accept: true })}
+                                                        className="cp-btn-primary rounded-[8px] px-3 py-1 text-xs font-medium"
+                                                    >
+                                                        Accept Video
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/respond`, { accept: false })}
+                                                        className="cp-btn-secondary rounded-[8px] px-3 py-1 text-xs font-medium"
+                                                    >
+                                                        Keep Audio
+                                                    </button>
+                                                </>
+                                            )}
                                             <button
                                                 type="button"
                                                 onClick={() => router.post(`/calls/${activeCall.public_id}/end`)}
@@ -267,7 +360,17 @@ export default function Messages({
                                             rtcToken={activeCall.rtc.rtc_token}
                                             uid={activeCall.rtc.uid}
                                             role="publisher"
+                                            audioOnly={activeCall.call_type === 'audio'}
                                             title={`1:1 ${activeCall.call_type.toUpperCase()} Call`}
+                                            onRenewToken={async () => {
+                                                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+                                                const res = await fetch(`/calls/${activeCall.public_id}/token`, {
+                                                    method: 'POST',
+                                                    headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                                                });
+                                                const data = await res.json();
+                                                return data?.rtc?.rtc_token ?? null;
+                                            }}
                                             onLeave={() => router.post(`/calls/${activeCall.public_id}/end`)}
                                         />
                                     )}
@@ -284,7 +387,24 @@ export default function Messages({
                                     >
                                         <div className="flex items-center justify-between text-xs cp-text-muted mb-1">
                                             <span className="font-medium">@{m.sender_username}</span>
-                                            <span>{m.delivery_status}</span>
+                                            <div className="flex items-center gap-2">
+                                                <span>{m.delivery_status}</span>
+                                                <button
+                                                    type="button"
+                                                    title="Report message"
+                                                    onClick={() =>
+                                                        router.post('/reports', {
+                                                            target_type: 'message',
+                                                            target_public_id: m.public_id,
+                                                            reason_code: 'harassment',
+                                                            details: 'Reported from DM thread',
+                                                        })
+                                                    }
+                                                    className="inline-flex items-center hover:opacity-80"
+                                                >
+                                                    <Flag className="h-3 w-3" />
+                                                </button>
+                                            </div>
                                         </div>
                                         {m.is_locked && !m.is_unlocked ? (
                                             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -307,7 +427,30 @@ export default function Messages({
                                                 </button>
                                             </div>
                                         ) : (
-                                            <p>{m.body}</p>
+                                            <div className="space-y-2">
+                                                {m.body && <p>{m.body}</p>}
+                                                {m.attachments && m.attachments.length > 0 && (
+                                                    <div className="grid gap-2 sm:grid-cols-2">
+                                                        {m.attachments.map((att) =>
+                                                            att.media_kind === 'video' ? (
+                                                                <video
+                                                                    key={att.media_public_id}
+                                                                    src={att.playback_url}
+                                                                    controls
+                                                                    className="max-h-48 rounded-[8px] border"
+                                                                />
+                                                            ) : (
+                                                                <img
+                                                                    key={att.media_public_id}
+                                                                    src={att.playback_url}
+                                                                    alt="DM attachment"
+                                                                    className="max-h-48 rounded-[8px] border object-cover"
+                                                                />
+                                                            ),
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
                                         )}
                                     </div>
                                 ))}
@@ -357,11 +500,37 @@ export default function Messages({
                                     </label>
                                 )}
 
-                                <div className="flex gap-2">
+                                {otherTyping && (
+                                    <p className="text-xs cp-text-muted italic">@{otherTyping} is typing…</p>
+                                )}
+
+                                {pendingMediaIds.length > 0 && (
+                                    <p className="text-xs" style={{ color: 'var(--cp-primary)' }}>
+                                        {pendingMediaIds.length} attachment(s) ready to send.
+                                    </p>
+                                )}
+
+                                <div className="flex gap-2 items-center">
+                                    <label className="cp-btn-secondary inline-flex h-10 cursor-pointer items-center justify-center rounded-[10px] px-3 text-xs font-medium">
+                                        <Paperclip className="h-4 w-4" />
+                                        <input
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                                            className="hidden"
+                                            disabled={uploadingMedia}
+                                            onChange={(e) => {
+                                                const f = e.target.files?.[0];
+                                                if (f) void uploadAttachment(f);
+                                            }}
+                                        />
+                                    </label>
                                     <input
                                         type="text"
                                         value={form.data.body}
-                                        onChange={(e) => form.setData('body', e.target.value)}
+                                        onChange={(e) => {
+                                            form.setData('body', e.target.value);
+                                            emitTyping();
+                                        }}
                                         placeholder={
                                             requiresPaidSend && !isCreatorInActiveThread
                                                 ? 'Write a paid message...'

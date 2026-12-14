@@ -7,8 +7,17 @@ interface AgoraLiveStageProps {
     rtcToken: string;
     uid: string;
     role: 'publisher' | 'subscriber';
+    audioOnly?: boolean;
     title: string;
+    onRenewToken?: () => Promise<string | null>;
     onLeave: () => void;
+}
+
+interface AgoraTrackHandle {
+    stop: () => void;
+    close: () => void;
+    setEnabled?: (enabled: boolean) => Promise<void>;
+    play?: (el?: HTMLElement) => void;
 }
 
 /**
@@ -21,14 +30,19 @@ export function AgoraLiveStage({
     rtcToken,
     uid,
     role,
+    audioOnly = false,
     title,
+    onRenewToken,
     onLeave,
 }: AgoraLiveStageProps) {
     const videoRef = useRef<HTMLDivElement | null>(null);
+    const clientRef = useRef<{ leave: () => Promise<void>; renewToken?: (token: string) => Promise<void> } | null>(null);
+    const audioTrackRef = useRef<AgoraTrackHandle | null>(null);
+    const videoTrackRef = useRef<AgoraTrackHandle | null>(null);
     const [status, setStatus] = useState<'connecting' | 'connected' | 'sandbox' | 'error'>('connecting');
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [micMuted, setMicMuted] = useState(false);
-    const [camOff, setCamOff] = useState(false);
+    const [camOff, setCamOff] = useState(audioOnly);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -38,25 +52,30 @@ export function AgoraLiveStage({
         }
 
         let disposed = false;
-        let client: { leave: () => Promise<void> } | null = null;
-        let localTracks: Array<{ stop: () => void; close: () => void }> = [];
 
         (async () => {
             try {
                 const AgoraRTC = (await import('agora-rtc-sdk-ng')).default;
                 const rtcClient = AgoraRTC.createClient({ mode: 'live', codec: 'vp8' });
-                client = rtcClient;
+                clientRef.current = rtcClient;
 
                 await rtcClient.setClientRole(role === 'publisher' ? 'host' : 'audience');
                 await rtcClient.join(appId, channelName, rtcToken, uid);
 
                 if (role === 'publisher' && !disposed) {
-                    const [audioTrack, videoTrack] = await AgoraRTC.createMicrophoneAndCameraTracks();
-                    localTracks = [audioTrack, videoTrack];
-                    if (videoRef.current) {
-                        videoTrack.play(videoRef.current);
+                    if (audioOnly) {
+                        const audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
+                        audioTrackRef.current = audioTrack as unknown as AgoraTrackHandle;
+                        await rtcClient.publish([audioTrack]);
+                    } else {
+                        const [audioTrack, videoTrack] = await AgoraRTC.createMicrophoneAndCameraTracks();
+                        audioTrackRef.current = audioTrack as unknown as AgoraTrackHandle;
+                        videoTrackRef.current = videoTrack as unknown as AgoraTrackHandle;
+                        if (videoRef.current) {
+                            videoTrack.play(videoRef.current);
+                        }
+                        await rtcClient.publish([audioTrack, videoTrack]);
                     }
-                    await rtcClient.publish([audioTrack, videoTrack]);
                 } else {
                     rtcClient.on('user-published', async (user, mediaType) => {
                         await rtcClient.subscribe(user, mediaType);
@@ -80,15 +99,51 @@ export function AgoraLiveStage({
 
         return () => {
             disposed = true;
-            for (const track of localTracks) {
-                track.stop();
-                track.close();
-            }
-            if (client) {
-                void client.leave();
+            audioTrackRef.current?.stop();
+            audioTrackRef.current?.close();
+            audioTrackRef.current = null;
+            videoTrackRef.current?.stop();
+            videoTrackRef.current?.close();
+            videoTrackRef.current = null;
+            if (clientRef.current) {
+                void clientRef.current.leave();
+                clientRef.current = null;
             }
         };
-    }, [appId, channelName, rtcToken, uid, role]);
+    }, [appId, channelName, rtcToken, uid, role, audioOnly]);
+
+    // Auto-renew short-lived 5-minute RTC token every 4 minutes
+    useEffect(() => {
+        if (!onRenewToken || typeof window === 'undefined') return;
+        const timer = window.setInterval(async () => {
+            try {
+                const freshToken = await onRenewToken();
+                if (freshToken && clientRef.current?.renewToken) {
+                    await clientRef.current.renewToken(freshToken);
+                }
+            } catch {
+                // Non-fatal retry on next interval
+            }
+        }, 240_000);
+
+        return () => window.clearInterval(timer);
+    }, [onRenewToken]);
+
+    const toggleMic = () => {
+        const nextMuted = !micMuted;
+        setMicMuted(nextMuted);
+        if (audioTrackRef.current?.setEnabled) {
+            void audioTrackRef.current.setEnabled(!nextMuted);
+        }
+    };
+
+    const toggleCam = () => {
+        const nextOff = !camOff;
+        setCamOff(nextOff);
+        if (videoTrackRef.current?.setEnabled) {
+            void videoTrackRef.current.setEnabled(!nextOff);
+        }
+    };
 
     return (
         <section className="cp-card p-4 space-y-3">
@@ -134,20 +189,22 @@ export function AgoraLiveStage({
                     <>
                         <button
                             type="button"
-                            onClick={() => setMicMuted((v) => !v)}
+                            onClick={toggleMic}
                             className="cp-btn-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium"
                         >
                             {micMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
                             <span>{micMuted ? 'Unmute' : 'Mute'}</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => setCamOff((v) => !v)}
-                            className="cp-btn-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium"
-                        >
-                            {camOff ? <VideoOff className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}
-                            <span>{camOff ? 'Camera On' : 'Camera Off'}</span>
-                        </button>
+                        {!audioOnly && (
+                            <button
+                                type="button"
+                                onClick={toggleCam}
+                                className="cp-btn-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                            >
+                                {camOff ? <VideoOff className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}
+                                <span>{camOff ? 'Camera On' : 'Camera Off'}</span>
+                            </button>
+                        )}
                     </>
                 )}
                 <button

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 class StorySlideItem {
   const StorySlideItem({
@@ -7,27 +8,33 @@ class StorySlideItem {
     required this.creatorUsername,
     required this.caption,
     required this.accessMode,
+    this.playbackUrl,
+    this.mediaKind = 'image',
   });
 
   final String publicId;
   final String creatorUsername;
   final String caption;
   final String accessMode;
+  final String? playbackUrl;
+  final String mediaKind;
 }
 
-/// PRD Section 11 (STORY-01..03): Interactive Story Viewer with progress bars,
-/// tap forward/back, press-and-hold pause, and swipe-down dismiss.
+/// PRD Section 11 (STORY-01..03): Interactive Story Viewer with real image/video playback,
+/// progress bars, tap forward/back, press-and-hold pause, swipe-down dismiss, and story DM reply.
 class StoryViewerScreen extends StatefulWidget {
   const StoryViewerScreen({
     super.key,
     required this.stories,
     this.initialIndex = 0,
     this.onStoryViewed,
+    this.onStoryReply,
   });
 
   final List<StorySlideItem> stories;
   final int initialIndex;
   final ValueChanged<String>? onStoryViewed;
+  final Future<void> Function(String storyPublicId, String body)? onStoryReply;
 
   @override
   State<StoryViewerScreen> createState() => _StoryViewerScreenState();
@@ -38,19 +45,44 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> {
   double _progress = 0;
   bool _paused = false;
   Timer? _timer;
+  VideoPlayerController? _videoController;
+  final _replyCtrl = TextEditingController();
+  bool _sendingReply = false;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, widget.stories.length - 1);
     _notifyViewed();
+    _initCurrentMedia();
     _startProgressTimer();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _videoController?.dispose();
+    _replyCtrl.dispose();
     super.dispose();
+  }
+
+  void _initCurrentMedia() {
+    _videoController?.dispose();
+    _videoController = null;
+    if (widget.stories.isEmpty) return;
+    final story = widget.stories[_currentIndex];
+    if (story.mediaKind == 'video' &&
+        story.playbackUrl != null &&
+        story.playbackUrl!.isNotEmpty) {
+      final ctrl = VideoPlayerController.networkUrl(Uri.parse(story.playbackUrl!));
+      _videoController = ctrl;
+      ctrl.initialize().then((_) {
+        if (!mounted || _videoController != ctrl) return;
+        ctrl.setLooping(true);
+        ctrl.play();
+        setState(() {});
+      }).catchError((_) {});
+    }
   }
 
   void _notifyViewed() {
@@ -79,6 +111,7 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> {
         _progress = 0;
       });
       _notifyViewed();
+      _initCurrentMedia();
     } else {
       Navigator.of(context).pop();
     }
@@ -91,8 +124,34 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> {
         _progress = 0;
       });
       _notifyViewed();
+      _initCurrentMedia();
     } else {
       setState(() => _progress = 0);
+    }
+  }
+
+  Future<void> _sendReply() async {
+    final text = _replyCtrl.text.trim();
+    if (text.isEmpty || widget.onStoryReply == null) return;
+    setState(() {
+      _paused = true;
+      _sendingReply = true;
+    });
+    try {
+      await widget.onStoryReply!(widget.stories[_currentIndex].publicId, text);
+      _replyCtrl.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Reply sent to creator DM.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _sendingReply = false;
+          _paused = false;
+        });
+      }
     }
   }
 
@@ -162,32 +221,86 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> {
                 Expanded(
                   child: Center(
                     child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.auto_stories_outlined,
-                              size: 48,
-                              color: scheme.primary,
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (story.mediaKind == 'video' &&
+                              _videoController != null &&
+                              _videoController!.value.isInitialized)
+                            AspectRatio(
+                              aspectRatio: _videoController!.value.aspectRatio,
+                              child: VideoPlayer(_videoController!),
+                            )
+                          else if (story.playbackUrl != null &&
+                              story.playbackUrl!.isNotEmpty)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 360),
+                              child: Image.network(
+                                story.playbackUrl!,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) => Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Icon(
+                                    Icons.auto_stories_outlined,
+                                    size: 48,
+                                    color: scheme.primary,
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Icon(
+                                Icons.auto_stories_outlined,
+                                size: 48,
+                                color: scheme.primary,
+                              ),
                             ),
-                            const SizedBox(height: 16),
-                            Text(
-                              story.caption,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleMedium,
+                          if (story.caption.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                story.caption,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             ),
-                            if (_paused) ...[
-                              const SizedBox(height: 12),
-                              const Chip(label: Text('Paused')),
-                            ],
-                          ],
-                        ),
+                          if (_paused)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: Chip(label: Text('Paused')),
+                            ),
+                        ],
                       ),
                     ),
                   ),
                 ),
+                if (widget.onStoryReply != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _replyCtrl,
+                            onTap: () => setState(() => _paused = true),
+                            decoration: InputDecoration(
+                              hintText: 'Reply to @${story.creatorUsername}...',
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          onPressed: _sendingReply ? null : _sendReply,
+                          icon: const Icon(Icons.send),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),

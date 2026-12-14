@@ -4,6 +4,7 @@ namespace App\Domains\Commerce\Adapters;
 
 use App\Domains\Commerce\Models\Order;
 use App\Domains\Operations\Models\IntegrationConfig;
+use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -251,5 +252,156 @@ final class StripeConnectAdapter
         }
 
         return $decoded;
+    }
+
+    /**
+     * PRD Section 15: Creates a Stripe Connect Express account for creator payouts (or sandbox stub).
+     *
+     * @return array{provider: string, mode: string, account_id: string, country_code: string}
+     */
+    public function createExpressAccount(User $creator, string $countryCode = 'US'): array
+    {
+        $country = strtoupper(trim($countryCode ?: 'US'));
+        $creds = $this->resolveCredentials();
+
+        if ($creds['mode'] === 'production' && ! empty($creds['secret_key']) && class_exists(StripeClient::class)) {
+            $stripe = new StripeClient($creds['secret_key']);
+            $account = $stripe->accounts->create([
+                'type' => 'express',
+                'country' => $country,
+                'email' => $creator->email,
+                'capabilities' => [
+                    'transfers' => ['requested' => true],
+                ],
+                'metadata' => [
+                    'creator_public_id' => $creator->public_id,
+                    'username' => $creator->username,
+                ],
+            ], [
+                'idempotency_key' => 'acct_'.$creator->public_id.'_'.$country,
+            ]);
+
+            return [
+                'provider' => 'stripe_connect',
+                'mode' => 'production',
+                'account_id' => (string) $account->id,
+                'country_code' => $country,
+            ];
+        }
+
+        return [
+            'provider' => 'stripe_connect',
+            'mode' => 'sandbox',
+            'account_id' => 'acct_sandbox_'.strtolower(substr($creator->public_id, -12)),
+            'country_code' => $country,
+        ];
+    }
+
+    /**
+     * PRD Section 15: Generates a Stripe Connect Express onboarding redirect link (or sandbox return URL).
+     *
+     * @return array{mode: string, url: string, expires_at_utc: string}
+     */
+    public function createAccountOnboardingLink(string $accountId, string $returnUrl, string $refreshUrl): array
+    {
+        $creds = $this->resolveCredentials();
+
+        if ($creds['mode'] === 'production' && ! empty($creds['secret_key']) && class_exists(StripeClient::class)) {
+            $stripe = new StripeClient($creds['secret_key']);
+            $link = $stripe->accountLinks->create([
+                'account' => $accountId,
+                'refresh_url' => $refreshUrl,
+                'return_url' => $returnUrl,
+                'type' => 'account_onboarding',
+            ]);
+
+            return [
+                'mode' => 'production',
+                'url' => (string) $link->url,
+                'expires_at_utc' => now()->utc()->setTimestamp((int) $link->expires_at)->toIso8601String(),
+            ];
+        }
+
+        return [
+            'mode' => 'sandbox',
+            'url' => $returnUrl.(str_contains($returnUrl, '?') ? '&' : '?').'connect_onboarding=sandbox_verified&account='.$accountId,
+            'expires_at_utc' => now()->utc()->addMinutes(15)->toIso8601String(),
+        ];
+    }
+
+    /**
+     * PRD Section 15: Executes a Stripe Connect Transfer to a creator's verified Express account.
+     *
+     * @return array{mode: string, transfer_id: string}
+     */
+    public function createTransfer(
+        int $amountMinor,
+        string $currency,
+        string $destinationAccountId,
+        string $payoutPublicId,
+    ): array {
+        $creds = $this->resolveCredentials();
+
+        if ($creds['mode'] === 'production' && ! empty($creds['secret_key']) && class_exists(StripeClient::class)) {
+            $stripe = new StripeClient($creds['secret_key']);
+            $transfer = $stripe->transfers->create([
+                'amount' => $amountMinor,
+                'currency' => strtolower($currency),
+                'destination' => $destinationAccountId,
+                'metadata' => [
+                    'payout_public_id' => $payoutPublicId,
+                ],
+            ], [
+                'idempotency_key' => 'tr_'.$payoutPublicId,
+            ]);
+
+            return [
+                'mode' => 'production',
+                'transfer_id' => (string) $transfer->id,
+            ];
+        }
+
+        return [
+            'mode' => 'sandbox',
+            'transfer_id' => 'tr_sandbox_'.strtolower(Str::random(16)),
+        ];
+    }
+
+    /**
+     * PRD Section 14: Initiates a Stripe Refund for a settled PaymentIntent or Charge.
+     *
+     * @return array{mode: string, refund_id: string}
+     */
+    public function createRefund(
+        string $paymentIntentOrChargeId,
+        ?int $amountMinor,
+        string $refundIdempotencyKey,
+    ): array {
+        $creds = $this->resolveCredentials();
+
+        if ($creds['mode'] === 'production' && ! empty($creds['secret_key']) && class_exists(StripeClient::class)) {
+            $stripe = new StripeClient($creds['secret_key']);
+            $params = str_starts_with($paymentIntentOrChargeId, 'ch_')
+                ? ['charge' => $paymentIntentOrChargeId]
+                : ['payment_intent' => $paymentIntentOrChargeId];
+
+            if ($amountMinor !== null && $amountMinor > 0) {
+                $params['amount'] = $amountMinor;
+            }
+
+            $refund = $stripe->refunds->create($params, [
+                'idempotency_key' => $refundIdempotencyKey,
+            ]);
+
+            return [
+                'mode' => 'production',
+                'refund_id' => (string) $refund->id,
+            ];
+        }
+
+        return [
+            'mode' => 'sandbox',
+            'refund_id' => 're_sandbox_'.strtolower(Str::random(16)),
+        ];
     }
 }

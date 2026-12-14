@@ -31,6 +31,15 @@ export default function Feed({
     const { auth } = usePage<SharedPageProps>().props;
     const [activeStoryGroup, setActiveStoryGroup] = useState<StoryGroup | null>(null);
     const [activeStoryIdx, setActiveStoryIdx] = useState(0);
+    const [storyReply, setStoryReply] = useState('');
+
+    const recordView = (storyPublicId: string) => {
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+        void fetch(`/stories/${storyPublicId}/view`, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+        });
+    };
 
     return (
         <WorkspaceLayout title="Following Feed">
@@ -45,6 +54,9 @@ export default function Feed({
                                     onClick={() => {
                                         setActiveStoryGroup(group);
                                         setActiveStoryIdx(0);
+                                        if (group.items[0]?.is_unlocked) {
+                                            recordView(group.items[0].public_id);
+                                        }
                                     }}
                                     className="flex flex-col items-center gap-1.5 shrink-0"
                                 >
@@ -68,65 +80,117 @@ export default function Feed({
                 )}
 
                 {activeStoryGroup && activeStoryGroup.items[activeStoryIdx] && (
-                    <div className="cp-card p-5 space-y-4">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-sm font-bold">@{activeStoryGroup.creator.username}</p>
-                                <p className="text-xs cp-text-muted">
-                                    Story {activeStoryIdx + 1} of {activeStoryGroup.items.length}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                aria-label="Close story viewer"
-                                onClick={() => setActiveStoryGroup(null)}
-                                className="cp-btn-secondary h-9 w-9 inline-flex items-center justify-center rounded-full"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
-                        </div>
-
-                        {activeStoryGroup.items[activeStoryIdx].is_unlocked ? (
-                            <div className="space-y-3">
-                                {activeStoryGroup.items[activeStoryIdx].media && (
-                                    <img
-                                        src={activeStoryGroup.items[activeStoryIdx].media!.playback_url}
-                                        alt="Creator story"
-                                        className="mx-auto max-h-96 rounded-[12px] border object-contain"
-                                    />
-                                )}
-                                {activeStoryGroup.items[activeStoryIdx].caption && (
-                                    <p className="text-sm text-center">
-                                        {activeStoryGroup.items[activeStoryIdx].caption}
+                    <div
+                        className="fixed inset-0 z-50 flex items-center justify-center p-4"
+                        style={{ backgroundColor: 'rgba(0,0,0,0.65)' }}
+                    >
+                        <div className="cp-card w-full max-w-lg p-5 space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-sm font-bold">@{activeStoryGroup.creator.username}</p>
+                                    <p className="text-xs cp-text-muted">
+                                        Story {activeStoryIdx + 1} of {activeStoryGroup.items.length}
+                                        {activeStoryGroup.items[activeStoryIdx].expires_at_utc
+                                            ? ` • Expires ${new Date(activeStoryGroup.items[activeStoryIdx].expires_at_utc!).toLocaleTimeString()}`
+                                            : ''}
                                     </p>
-                                )}
+                                </div>
+                                <button
+                                    type="button"
+                                    aria-label="Close story viewer"
+                                    onClick={() => setActiveStoryGroup(null)}
+                                    className="cp-btn-secondary h-9 w-9 inline-flex items-center justify-center rounded-full"
+                                >
+                                    <X className="h-4 w-4" />
+                                </button>
                             </div>
-                        ) : (
-                            <div className="rounded-[12px] border p-6 text-center text-sm cp-text-muted">
-                                {activeStoryGroup.items[activeStoryIdx].benefit_explanation ??
-                                    'Subscription required to view this story.'}
-                            </div>
-                        )}
 
-                        <div className="flex justify-between">
-                            <Button
-                                variant="secondary"
-                                disabled={activeStoryIdx === 0}
-                                onClick={() => setActiveStoryIdx((i) => Math.max(0, i - 1))}
-                            >
-                                Previous
-                            </Button>
-                            <Button
-                                variant="secondary"
-                                disabled={activeStoryIdx >= activeStoryGroup.items.length - 1}
-                                onClick={() =>
-                                    setActiveStoryIdx((i) =>
-                                        Math.min(activeStoryGroup.items.length - 1, i + 1)
-                                    )
-                                }
-                            >
-                                Next
-                            </Button>
+                            {activeStoryGroup.items[activeStoryIdx].is_unlocked ? (
+                                <div className="space-y-3">
+                                    {activeStoryGroup.items[activeStoryIdx].media &&
+                                        (activeStoryGroup.items[activeStoryIdx].media!.media_kind === 'video' ? (
+                                            <video
+                                                src={activeStoryGroup.items[activeStoryIdx].media!.playback_url}
+                                                controls
+                                                autoPlay
+                                                playsInline
+                                                className="mx-auto max-h-96 rounded-[12px] border"
+                                            />
+                                        ) : (
+                                            <img
+                                                src={activeStoryGroup.items[activeStoryIdx].media!.playback_url}
+                                                alt="Creator story"
+                                                className="mx-auto max-h-96 rounded-[12px] border object-contain"
+                                            />
+                                        ))}
+                                    {activeStoryGroup.items[activeStoryIdx].caption && (
+                                        <p className="text-sm text-center">
+                                            {activeStoryGroup.items[activeStoryIdx].caption}
+                                        </p>
+                                    )}
+                                    <form
+                                        onSubmit={(e) => {
+                                            e.preventDefault();
+                                            if (!storyReply.trim()) return;
+                                            const sid = activeStoryGroup.items[activeStoryIdx].public_id;
+                                            router.post(
+                                                `/stories/${sid}/reply`,
+                                                { body: storyReply },
+                                                {
+                                                    onSuccess: () => {
+                                                        setStoryReply('');
+                                                        setActiveStoryGroup(null);
+                                                    },
+                                                },
+                                            );
+                                        }}
+                                        className="flex gap-2 pt-1"
+                                    >
+                                        <input
+                                            type="text"
+                                            value={storyReply}
+                                            onChange={(e) => setStoryReply(e.target.value)}
+                                            placeholder={`Reply to @${activeStoryGroup.creator.username}...`}
+                                            className="cp-input flex-1 text-xs"
+                                        />
+                                        <Button type="submit">Reply</Button>
+                                    </form>
+                                </div>
+                            ) : (
+                                <div className="rounded-[12px] border p-6 text-center text-sm cp-text-muted">
+                                    {activeStoryGroup.items[activeStoryIdx].benefit_explanation ??
+                                        'Subscription required to view this story.'}
+                                </div>
+                            )}
+
+                            <div className="flex justify-between">
+                                <Button
+                                    variant="secondary"
+                                    disabled={activeStoryIdx === 0}
+                                    onClick={() => {
+                                        const nextIdx = Math.max(0, activeStoryIdx - 1);
+                                        setActiveStoryIdx(nextIdx);
+                                        if (activeStoryGroup.items[nextIdx]?.is_unlocked) {
+                                            recordView(activeStoryGroup.items[nextIdx].public_id);
+                                        }
+                                    }}
+                                >
+                                    Previous
+                                </Button>
+                                <Button
+                                    variant="secondary"
+                                    disabled={activeStoryIdx >= activeStoryGroup.items.length - 1}
+                                    onClick={() => {
+                                        const nextIdx = Math.min(activeStoryGroup.items.length - 1, activeStoryIdx + 1);
+                                        setActiveStoryIdx(nextIdx);
+                                        if (activeStoryGroup.items[nextIdx]?.is_unlocked) {
+                                            recordView(activeStoryGroup.items[nextIdx].public_id);
+                                        }
+                                    }}
+                                >
+                                    Next
+                                </Button>
+                            </div>
                         </div>
                     </div>
                 )}

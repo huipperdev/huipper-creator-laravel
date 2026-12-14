@@ -170,12 +170,20 @@ export default function CreatorProfile({
                                         Message
                                     </Button>
                                     {isAuthenticated && (
-                                        <Button
-                                            variant="secondary"
-                                            onClick={() => router.post(`/users/${creator.public_id}/block`)}
-                                        >
-                                            <Ban className="h-4 w-4" />
-                                        </Button>
+                                        <>
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => router.post(`/users/${creator.public_id}/mute`)}
+                                            >
+                                                Mute
+                                            </Button>
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => router.post(`/users/${creator.public_id}/block`)}
+                                            >
+                                                <Ban className="h-4 w-4" />
+                                            </Button>
+                                        </>
                                     )}
                                 </div>
                             )}

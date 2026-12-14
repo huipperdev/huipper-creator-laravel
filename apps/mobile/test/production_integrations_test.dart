@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:creator_platform/core/realtime/reverb_socket_client.dart';
+import 'package:creator_platform/features/auth/auth_controller.dart';
 import 'package:creator_platform/features/communication/mobile_rtc_stage_screen.dart';
+import 'package:creator_platform/features/content/story_viewer_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -120,5 +122,50 @@ void main() {
     expect(find.textContaining('Channel: live_01live'), findsOneWidget);
     expect(find.textContaining('sandbox_connected'), findsOneWidget);
     expect(find.byIcon(Icons.mic), findsOneWidget);
+    expect(find.byIcon(Icons.chat_outlined), findsOneWidget);
+  });
+
+  testWidgets('StoryViewerScreen renders caption and story DM reply bar', (tester) async {
+    String? repliedStory;
+    String? repliedBody;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StoryViewerScreen(
+          stories: const [
+            StorySlideItem(
+              publicId: '01STORYTEST',
+              creatorUsername: 'nabila_beats',
+              caption: 'Studio sneak peek!',
+              accessMode: 'public_free',
+            ),
+          ],
+          onStoryReply: (id, body) async {
+            repliedStory = id;
+            repliedBody = body;
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Studio sneak peek!'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Love this!');
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pump();
+
+    expect(repliedStory, '01STORYTEST');
+    expect(repliedBody, 'Love this!');
+  });
+
+  test('ThemeModeController maps server preferences to ThemeMode', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    expect(container.read(themeModeControllerProvider), ThemeMode.system);
+    container.read(themeModeControllerProvider.notifier).setFromPreference('dark');
+    expect(container.read(themeModeControllerProvider), ThemeMode.dark);
+    container.read(themeModeControllerProvider.notifier).setFromPreference('light');
+    expect(container.read(themeModeControllerProvider), ThemeMode.light);
   });
 }

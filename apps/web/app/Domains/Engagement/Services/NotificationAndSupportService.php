@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -68,6 +70,36 @@ final readonly class NotificationAndSupportService
                 'body_html' => '<div style="font-family:sans-serif;border-top:4px solid {{primary_color}};padding:20px;"><h2>Subscription Active</h2><p>Hi {{display_name}}, your subscription to @{{creator_username}} is active ({{amount_formatted}}).</p></div>',
                 'body_text' => 'Hi {{display_name}}, your subscription to @{{creator_username}} is active ({{amount_formatted}}). Order: {{order_public_id}}.',
             ],
+            [
+                'template_key' => 'email_verification',
+                'subject' => 'Verify your {{app_name}} email address',
+                'body_html' => '<div style="font-family:sans-serif;border-top:4px solid {{primary_color}};padding:20px;"><h2>Verify Your Email</h2><p>Hi {{display_name}}, confirm your email address to unlock all features:</p><p><a href="{{action_url}}" style="display:inline-block;padding:10px 18px;background:{{primary_color}};color:#ffffff;text-decoration:none;border-radius:6px;">Verify Email</a></p></div>',
+                'body_text' => 'Hi {{display_name}}, verify your {{app_name}} email here: {{action_url}}',
+            ],
+            [
+                'template_key' => 'password_reset',
+                'subject' => 'Reset your {{app_name}} password',
+                'body_html' => '<div style="font-family:sans-serif;border-top:4px solid {{primary_color}};padding:20px;"><h2>Password Reset Request</h2><p>Hi {{display_name}}, use the link or reset token below to reset your password (expires in 60 minutes):</p><p><a href="{{action_url}}" style="display:inline-block;padding:10px 18px;background:{{primary_color}};color:#ffffff;text-decoration:none;border-radius:6px;">Reset Password</a></p><p>Token: <code>{{reset_token}}</code></p></div>',
+                'body_text' => 'Reset your {{app_name}} password: {{action_url}} (Token: {{reset_token}}). If you did not request this, ignore this email.',
+            ],
+            [
+                'template_key' => 'email_change_notice',
+                'subject' => 'Security alert: {{app_name}} email change requested',
+                'body_html' => '<div style="font-family:sans-serif;border-top:4px solid {{primary_color}};padding:20px;"><h2>Email Change Notice</h2><p>Hi {{display_name}}, {{message_body}}</p><p><a href="{{action_url}}">{{action_label}}</a></p></div>',
+                'body_text' => 'Hi {{display_name}}, {{message_body}} {{action_url}}',
+            ],
+            [
+                'template_key' => 'payout_settled',
+                'subject' => 'Your {{app_name}} payout has been sent ({{payout_public_id}})',
+                'body_html' => '<div style="font-family:sans-serif;border-top:4px solid {{primary_color}};padding:20px;"><h2>Payout Settled</h2><p>Hi {{display_name}}, your payout {{payout_public_id}} ({{amount_formatted}}) has been settled.</p></div>',
+                'body_text' => 'Hi {{display_name}}, your payout {{payout_public_id}} ({{amount_formatted}}) has been settled.',
+            ],
+            [
+                'template_key' => 'moderation_action',
+                'subject' => 'Important update regarding your {{app_name}} account',
+                'body_html' => '<div style="font-family:sans-serif;border-top:4px solid {{primary_color}};padding:20px;"><h2>Moderation Notice</h2><p>Hi {{display_name}}, a moderation action ({{action_taken}}) was applied. Reason: {{reason}}</p><p>You may submit an appeal via Support Center.</p></div>',
+                'body_text' => 'Hi {{display_name}}, moderation action ({{action_taken}}) was applied. Reason: {{reason}}. You may appeal in Support Center.',
+            ],
         ];
 
         foreach ($defaults as $tpl) {
@@ -111,6 +143,31 @@ final readonly class NotificationAndSupportService
             'body_html' => $html,
             'body_text' => $text,
         ];
+    }
+
+    /**
+     * Renders and sends a real multipart HTML + plain-text branded transactional email.
+     *
+     * @param  array<string, string>  $variables
+     */
+    public function sendBrandedEmail(string $toEmail, string $templateKey, array $variables): void
+    {
+        try {
+            $rendered = $this->renderBrandedEmail($templateKey, $variables);
+
+            Mail::send([], [], function ($message) use ($toEmail, $rendered): void {
+                $message->to($toEmail)
+                    ->subject($rendered['subject'])
+                    ->html($rendered['body_html'])
+                    ->text($rendered['body_text']);
+            });
+        } catch (\Throwable $e) {
+            Log::warning('Branded email delivery failed', [
+                'template_key' => $templateKey,
+                'recipient' => $toEmail,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     public function updateEmailTemplate(

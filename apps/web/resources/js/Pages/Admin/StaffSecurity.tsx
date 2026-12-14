@@ -154,7 +154,7 @@ export default function StaffSecurity({
                                 type="submit"
                                 loading={form.processing}
                                 disabled={!auth.user?.step_up_active}
-                                disabledReason="Verify Step-Up authentication in Settings before editing staff permissions."
+                                disabledReason="Click Verify Step-Up in the top bar before editing staff permissions."
                             >
                                 Save Capabilities
                             </Button>
@@ -164,7 +164,98 @@ export default function StaffSecurity({
                         </div>
                     </form>
                 )}
+
+                {auth.user?.is_owner_admin && (
+                    <PromoteStaffForm
+                        availableCapabilities={availableCapabilities}
+                        stepUpActive={Boolean(auth.user?.step_up_active)}
+                    />
+                )}
             </div>
         </AdminLayout>
+    );
+}
+
+function PromoteStaffForm({
+    availableCapabilities,
+    stepUpActive,
+}: {
+    availableCapabilities: string[];
+    stepUpActive: boolean;
+}) {
+    const promoteForm = useForm({
+        identifier: '',
+        capabilities: ['moderation'] as string[],
+        reason: '',
+    });
+
+    const toggle = (cap: string) => {
+        const has = promoteForm.data.capabilities.includes(cap);
+        promoteForm.setData(
+            'capabilities',
+            has ? promoteForm.data.capabilities.filter((c) => c !== cap) : [...promoteForm.data.capabilities, cap],
+        );
+    };
+
+    return (
+        <form
+            onSubmit={(e) => {
+                e.preventDefault();
+                promoteForm.post('/admin/staff-security/promote', {
+                    onSuccess: () => promoteForm.reset('identifier', 'reason'),
+                });
+            }}
+            className="cp-card p-6 space-y-4"
+        >
+            <div>
+                <h2 className="text-base font-bold">Promote User to Sub-Admin (Owner Only + Step-Up)</h2>
+                <p className="text-xs cp-text-muted">
+                    Grant least-privilege staff capabilities to an existing account by email or @username.
+                </p>
+            </div>
+            <FormField id="promote_id" label="User email or username" required error={promoteForm.errors.identifier}>
+                <input
+                    id="promote_id"
+                    type="text"
+                    required
+                    value={promoteForm.data.identifier}
+                    onChange={(e) => promoteForm.setData('identifier', e.target.value)}
+                    placeholder="e.g. moderator@example.com or @username"
+                    className="cp-input"
+                />
+            </FormField>
+            <div className="grid gap-3 sm:grid-cols-3">
+                {availableCapabilities.map((cap) => (
+                    <label key={cap} className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={promoteForm.data.capabilities.includes(cap)}
+                            onChange={() => toggle(cap)}
+                            className="h-4 w-4"
+                        />
+                        <span className="font-mono text-xs">{cap}</span>
+                    </label>
+                ))}
+            </div>
+            <FormField id="promote_reason" label="Audit reason" required error={promoteForm.errors.reason}>
+                <input
+                    id="promote_reason"
+                    type="text"
+                    required
+                    value={promoteForm.data.reason}
+                    onChange={(e) => promoteForm.setData('reason', e.target.value)}
+                    placeholder="Role assignment justification..."
+                    className="cp-input"
+                />
+            </FormField>
+            <Button
+                type="submit"
+                loading={promoteForm.processing}
+                disabled={!stepUpActive}
+                disabledReason="Click Verify Step-Up in the top bar first."
+            >
+                Promote to Staff Admin
+            </Button>
+        </form>
     );
 }

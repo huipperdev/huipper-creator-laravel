@@ -129,6 +129,7 @@ class StoryItemModel {
     this.benefitExplanation,
     this.caption,
     this.playbackUrl,
+    this.mediaKind = 'image',
   });
 
   final String publicId;
@@ -137,6 +138,7 @@ class StoryItemModel {
   final String? benefitExplanation;
   final String? caption;
   final String? playbackUrl;
+  final String mediaKind;
 
   factory StoryItemModel.fromJson(Map<String, dynamic> json) {
     final media = json['media'] as Map<String, dynamic>?;
@@ -147,6 +149,7 @@ class StoryItemModel {
       benefitExplanation: json['benefit_explanation']?.toString(),
       caption: json['caption']?.toString(),
       playbackUrl: media?['playback_url']?.toString(),
+      mediaKind: media?['media_kind']?.toString() ?? 'image',
     );
   }
 }

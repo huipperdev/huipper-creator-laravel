@@ -24,6 +24,20 @@ class EnsureStaffCapability
             abort(403, 'Staff administrator access is required.');
         }
 
+        // PRD Section 07 & 25: Mandatory 2FA (TOTP) for all staff admin accounts
+        if ((bool) config('security.require_staff_mfa', true) && ! $user->mfa_enabled) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return ApiResponse::error(
+                    'MFA_REQUIRED',
+                    'Two-factor authentication (TOTP) must be enabled before accessing staff admin controls.',
+                    403
+                );
+            }
+
+            return redirect('/settings?mfa_required=1')
+                ->with('error', 'Staff administrators must enable two-factor authentication (TOTP) before accessing the Admin Console.');
+        }
+
         if ($capability !== null && ! $user->hasStaffCapability($capability)) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 return ApiResponse::error(

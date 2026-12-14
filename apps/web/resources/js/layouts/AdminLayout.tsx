@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     Activity,
     ArrowLeft,
     FileCheck2,
+    KeyRound,
     LayoutDashboard,
     Palette,
     Puzzle,
@@ -157,7 +158,8 @@ export function AdminLayout({ title, children }: { title: string; children: Reac
                                 All privileged changes record actor, timestamp, mandatory reason, and redacted before/after audit state.
                             </p>
                         </div>
-                        <div className="flex items-center gap-2 text-xs">
+                        <div className="flex items-center gap-3 text-xs">
+                            <StepUpAdminControl stepUpActive={Boolean(user?.step_up_active)} mfaEnabled={Boolean(user?.mfa_enabled)} />
                             <Activity className="h-4 w-4" style={{ color: 'var(--cp-success)' }} />
                             <span>Signed in as @{user?.username}</span>
                         </div>
@@ -178,5 +180,101 @@ export function AdminLayout({ title, children }: { title: string; children: Reac
                 </div>
             </div>
         </BrandThemeProvider>
+    );
+}
+
+function StepUpAdminControl({ stepUpActive, mfaEnabled }: { stepUpActive: boolean; mfaEnabled: boolean }) {
+    const [open, setOpen] = useState(false);
+    const stepUpForm = useForm({ current_password: '', mfa_code: '' });
+
+    if (stepUpActive) {
+        return <StatusChip label="Step-Up Active (15m)" tone="success" />;
+    }
+
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="cp-btn-secondary inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-xs font-semibold"
+            >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>Verify Step-Up</span>
+            </button>
+            {open && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4"
+                    style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}
+                >
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            stepUpForm.post('/settings/step-up', {
+                                onSuccess: () => {
+                                    setOpen(false);
+                                    stepUpForm.reset();
+                                },
+                            });
+                        }}
+                        className="cp-card w-full max-w-md p-6 space-y-4 text-sm"
+                    >
+                        <h3 className="text-base font-bold">Admin Step-Up Reauthentication</h3>
+                        <p className="text-xs cp-text-muted">
+                            Confirm your current password{mfaEnabled ? ' and 6-digit TOTP code' : ''} to unlock sensitive
+                            finance, key rotation, and permission actions for 15 minutes.
+                        </p>
+                        <div className="space-y-2">
+                            <label className="block text-xs font-medium">Current Password</label>
+                            <input
+                                type="password"
+                                required
+                                value={stepUpForm.data.current_password}
+                                onChange={(e) => stepUpForm.setData('current_password', e.target.value)}
+                                className="cp-input"
+                            />
+                            {stepUpForm.errors.current_password && (
+                                <p className="text-xs" style={{ color: 'var(--cp-error)' }}>
+                                    {stepUpForm.errors.current_password}
+                                </p>
+                            )}
+                        </div>
+                        {mfaEnabled && (
+                            <div className="space-y-2">
+                                <label className="block text-xs font-medium">Authenticator / Recovery Code</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={stepUpForm.data.mfa_code}
+                                    onChange={(e) => stepUpForm.setData('mfa_code', e.target.value)}
+                                    placeholder="6-digit TOTP code"
+                                    className="cp-input font-mono"
+                                />
+                                {stepUpForm.errors.mfa_code && (
+                                    <p className="text-xs" style={{ color: 'var(--cp-error)' }}>
+                                        {stepUpForm.errors.mfa_code}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setOpen(false)}
+                                className="cp-btn-secondary rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={stepUpForm.processing}
+                                className="cp-btn-primary rounded-[8px] px-4 py-1.5 text-xs font-semibold"
+                            >
+                                Confirm Step-Up
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+        </>
     );
 }

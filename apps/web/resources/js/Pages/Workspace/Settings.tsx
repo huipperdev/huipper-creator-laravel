@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Bell, KeyRound, Laptop, Lock, Mail, ShieldBan, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { Bell, Download, KeyRound, Laptop, Lock, Mail, ShieldBan, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { Button } from '@/components/ui/Button';
 import { FormField, StatusChip } from '@/components/ui/FormField';
@@ -537,6 +537,25 @@ export default function Settings({
                                 )}
                             </div>
                         ))}
+                    </div>
+                </section>
+
+                <section className="cp-card p-6 space-y-3">
+                    <div className="flex items-center gap-2">
+                        <Download className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
+                        <h2 className="text-lg font-bold">Personal Data Export (GDPR Archive)</h2>
+                    </div>
+                    <p className="text-sm cp-text-muted">
+                        Download a complete machine-readable JSON copy of your profile, creator settings, posts, subscriptions, orders, devices, referrals, and support tickets.
+                    </p>
+                    <div>
+                        <a
+                            href="/settings/data-export"
+                            className="cp-btn-secondary inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-4 text-sm font-semibold"
+                        >
+                            <Download className="h-4 w-4" />
+                            <span>Download Personal Data (.json)</span>
+                        </a>
                     </div>
                 </section>
 

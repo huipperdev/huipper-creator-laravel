@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../bootstrap/bootstrap_models.dart';
 import '../../bootstrap/bootstrap_service.dart';
+import '../../core/realtime/reverb_socket_client.dart';
+import '../account/account_settings_and_legal_screens.dart';
+import '../account/creator_studio_management_screens.dart';
 import '../account/secondary_screens.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_models.dart';
 import '../commerce/commerce_screens.dart';
 import '../communication/communication_screens.dart';
+import '../communication/mobile_rtc_stage_screen.dart';
 import '../content/creator_and_post_detail_screens.dart';
 import '../content/feed_discover_views.dart';
 
@@ -26,6 +31,107 @@ class AppShellScreen extends ConsumerStatefulWidget {
 
 class _AppShellScreenState extends ConsumerState<AppShellScreen> {
   int _selectedIndex = 0;
+  ReverbSocketClient? _reverb;
+  StreamSubscription<ReverbEvent>? _reverbSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _connectUserRealtime();
+  }
+
+  @override
+  void dispose() {
+    _reverbSub?.cancel();
+    _reverb?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connectUserRealtime() async {
+    try {
+      final storage = ref.read(sessionStorageProvider);
+      final token = await storage.readAccessToken();
+      if (token == null || token.isEmpty) return;
+
+      final api = ref.read(apiClientProvider);
+      const rawWsUrl = String.fromEnvironment(
+        'CP_REVERB_WS_URL',
+        defaultValue: 'ws://127.0.0.1:8080/app/huipper-local-key',
+      );
+      final client = ReverbSocketClient(
+        wsUri: Uri.parse(rawWsUrl),
+        channels: ['private-user.${widget.user.publicId}'],
+        authorizer: (socketId, channelName) async {
+          final res = await api.postJson(
+            '/../broadcasting/auth',
+            data: {'socket_id': socketId, 'channel_name': channelName},
+          );
+          return res['auth']?.toString();
+        },
+      );
+      _reverb = client;
+      _reverbSub = client.events.listen(_handleRealtimeEvent);
+      client.connect();
+    } catch (_) {
+      // Realtime WebSocket is best-effort; REST polling stays operational
+    }
+  }
+
+  void _handleRealtimeEvent(ReverbEvent event) {
+    if (!mounted) return;
+    if (event.eventName == 'realtime.call_ringing' ||
+        event.eventName == '.realtime.call_ringing') {
+      final payload = (event.data['payload'] as Map<String, dynamic>?) ?? event.data;
+      final callPublicId = payload['call_public_id']?.toString() ?? '';
+      final callType = payload['call_type']?.toString() ?? 'audio';
+      if (callPublicId.isEmpty) return;
+      _showIncomingCallDialog(callPublicId, callType);
+    }
+  }
+
+  Future<void> _showIncomingCallDialog(String callPublicId, String callType) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text('Incoming ${callType.toUpperCase()} Call'),
+        content: const Text('Tap Accept to join the encrypted 1:1 call.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Decline'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Accept'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    final api = ref.read(apiClientProvider);
+    if (accepted == true) {
+      try {
+        final res = await api.postJson('/calls/$callPublicId/accept');
+        final data = (res['data'] as Map<String, dynamic>?) ?? const {};
+        final rtc = (data['rtc'] as Map<String, dynamic>?) ?? const {};
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MobileRtcStageScreen(
+              title: '1:1 ${callType.toUpperCase()} Call',
+              callPublicId: callPublicId,
+              credentials: RtcSessionCredentials.fromJson(rtc),
+            ),
+          ),
+        );
+      } catch (_) {}
+    } else {
+      try {
+        await api.postJson('/calls/$callPublicId/decline');
+      } catch (_) {}
+    }
+  }
 
   Future<void> _showDevicesSheet() async {
     final devicesFuture = ref.read(authControllerProvider.notifier).fetchDevices();
@@ -171,7 +277,24 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
           ),
         ],
       ),
-      body: SafeArea(child: pages[_selectedIndex]),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (!widget.user.emailVerified)
+              MaterialBanner(
+                content: const Text('Verify your email to unlock full creator & checkout features.'),
+                actions: [
+                  TextButton(
+                    onPressed: () =>
+                        ref.read(authControllerProvider.notifier).resendVerificationEmail(),
+                    child: const Text('Resend Email'),
+                  ),
+                ],
+              ),
+            Expanded(child: pages[_selectedIndex]),
+          ],
+        ),
+      ),
       // PRD Section 03: Flutter bottom navigation: Home, Discover, Create (creators) or Library (fans), Messages, Profile
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -214,6 +337,42 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
           child: Column(
             children: [
               ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Account Settings & Data Export'),
+                subtitle: const Text('Theme, notifications, push token & GDPR JSON'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AccountSettingsScreen(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.subscriptions_outlined),
+                title: const Text('Subscriptions & Restore Purchases'),
+                subtitle: const Text('Manage active renewals & store restore'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('Subscriptions')),
+                      body: const FanSubscriptionsView(),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.call_outlined),
+                title: const Text('1:1 Call History'),
+                subtitle: const Text('Recent audio & video calls'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CallHistoryScreen(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
                 leading: const Icon(Icons.bookmark_border),
                 title: const Text('Saved Posts'),
                 subtitle: const Text('Bookmarked teasers & unlocked posts'),
@@ -255,7 +414,29 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
                   ),
                 ),
               ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.gavel_outlined),
+                title: const Text('Moderation Appeals'),
+                subtitle: const Text('Appeal content or account decisions'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ModerationAppealScreen(),
+                  ),
+                ),
+              ),
               if (widget.user.isApprovedCreator) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.tune_outlined),
+                  title: const Text('Creator Studio Manager'),
+                  subtitle: const Text('Payouts, plans, DM/call policies & story archive'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CreatorStudioManagementScreen(),
+                    ),
+                  ),
+                ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.account_balance_wallet_outlined),
@@ -286,6 +467,19 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
                 title: const Text('Connected Devices'),
                 subtitle: const Text('Inspect and revoke active sessions'),
                 onTap: _showDevicesSheet,
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.policy_outlined),
+                title: const Text('Terms, Privacy & Community Rules'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CmsLegalPageScreen(
+                      slug: 'terms',
+                      title: 'Terms of Service',
+                    ),
+                  ),
+                ),
               ),
               const Divider(height: 1),
               ListTile(

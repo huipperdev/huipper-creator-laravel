@@ -30,12 +30,13 @@ export default function Users({
     const [q, setQ] = useState(filters.q);
     const [stateFilter, setStateFilter] = useState(filters.state);
     const [selectedUser, setSelectedUser] = useState<AdminUserRow | null>(null);
-    const [modalAction, setModalAction] = useState<'restrict' | 'suspend' | 'reactivate'>('restrict');
+    const [modalAction, setModalAction] = useState<'restrict' | 'suspend' | 'reactivate' | 'notes'>('restrict');
 
     const actionForm = useForm({
         scope: 'publishing',
         duration_hours: '24',
         reason: '',
+        notes: '',
     });
 
     const applyFilters = (e: React.FormEvent) => {
@@ -47,16 +48,18 @@ export default function Users({
         e.preventDefault();
         if (!selectedUser) return;
         const endpoint =
-            modalAction === 'restrict'
-                ? `/admin/users/${selectedUser.public_id}/restrict`
-                : modalAction === 'suspend'
-                  ? `/admin/users/${selectedUser.public_id}/suspend`
-                  : `/admin/users/${selectedUser.public_id}/reactivate`;
+            modalAction === 'notes'
+                ? `/admin/users/${selectedUser.public_id}/support-notes`
+                : modalAction === 'restrict'
+                  ? `/admin/users/${selectedUser.public_id}/restrict`
+                  : modalAction === 'suspend'
+                    ? `/admin/users/${selectedUser.public_id}/suspend`
+                    : `/admin/users/${selectedUser.public_id}/reactivate`;
 
         actionForm.post(endpoint, {
             onSuccess: () => {
                 setSelectedUser(null);
-                actionForm.reset('reason');
+                actionForm.reset('reason', 'notes');
             },
         });
     };
@@ -152,6 +155,16 @@ export default function Users({
                                             type="button"
                                             onClick={() => {
                                                 setSelectedUser(u);
+                                                setModalAction('notes');
+                                            }}
+                                            className="text-xs font-semibold cp-text-muted hover:underline"
+                                        >
+                                            Notes
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setSelectedUser(u);
                                                 setModalAction('restrict');
                                             }}
                                             className="text-xs font-semibold cp-link"
@@ -193,12 +206,28 @@ export default function Users({
                 {selectedUser && (
                     <form onSubmit={submitGovernanceAction} className="cp-card p-6 space-y-4">
                         <h2 className="text-base font-bold">
-                            {modalAction === 'restrict'
-                                ? `Impose Scoped Restriction on @${selectedUser.username}`
-                                : modalAction === 'suspend'
-                                  ? `Suspend @${selectedUser.username} (Revokes Sessions Immediately)`
-                                  : `Reactivate @${selectedUser.username}`}
+                            {modalAction === 'notes'
+                                ? `Internal Admin Support Notes for @${selectedUser.username}`
+                                : modalAction === 'restrict'
+                                  ? `Impose Scoped Restriction on @${selectedUser.username}`
+                                  : modalAction === 'suspend'
+                                    ? `Suspend @${selectedUser.username} (Revokes Sessions Immediately)`
+                                    : `Reactivate @${selectedUser.username}`}
                         </h2>
+
+                        {modalAction === 'notes' && (
+                            <FormField id="support_notes" label="Internal support / compliance notes" required error={actionForm.errors.notes}>
+                                <textarea
+                                    id="support_notes"
+                                    rows={3}
+                                    required
+                                    value={actionForm.data.notes}
+                                    onChange={(e) => actionForm.setData('notes', e.target.value)}
+                                    placeholder="Staff-only context, verification history, or escalation details..."
+                                    className="cp-input"
+                                />
+                            </FormField>
+                        )}
 
                         {modalAction === 'restrict' && (
                             <div className="grid gap-4 sm:grid-cols-2">

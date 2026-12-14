@@ -92,19 +92,38 @@ class ContentRepository {
     await apiClient.postJson('/stories/$storyPublicId/view');
   }
 
+  Future<void> replyToStory(String storyPublicId, String body) async {
+    await apiClient.postJson(
+      '/stories/$storyPublicId/reply',
+      data: {'body': body.trim()},
+    );
+  }
+
+  Future<void> blockUser(String userPublicId) async {
+    await apiClient.postJson('/users/$userPublicId/block');
+  }
+
+  Future<void> muteUser(String userPublicId) async {
+    await apiClient.postJson('/users/$userPublicId/mute');
+  }
+
   Future<void> publishTextPost({
     required String caption,
     required String accessMode,
     String? teaserText,
     int? ppvPriceMinor,
     List<String>? mediaPublicIds,
+    String publishAction = 'publish',
+    String? scheduledForUtc,
   }) async {
     await apiClient.postJson(
       '/posts',
       data: {
         'caption': caption.trim(),
         'access_mode': accessMode,
-        'publish_action': 'publish',
+        'publish_action': publishAction,
+        if (scheduledForUtc != null && scheduledForUtc.trim().isNotEmpty)
+          'scheduled_for_utc': scheduledForUtc.trim(),
         if (teaserText != null && teaserText.trim().isNotEmpty)
           'teaser_text': teaserText.trim(),
         if (accessMode == 'ppv' && ppvPriceMinor != null)

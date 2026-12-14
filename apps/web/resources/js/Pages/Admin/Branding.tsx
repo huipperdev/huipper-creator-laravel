@@ -39,9 +39,39 @@ export default function Branding({
         support_email: activeConfig.support_email,
         support_url: activeConfig.support_url,
         footer_text: activeConfig.footer_text,
+        logo_light_path: activeConfig.logo_light_url ?? '',
+        logo_dark_path: activeConfig.logo_dark_url ?? '',
+        square_mark_path: activeConfig.square_mark_url ?? '',
+        favicon_path: activeConfig.favicon_url ?? '',
         change_note: '',
         expected_version: activeConfig.version,
     });
+
+    const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+
+    const uploadBrandAsset = async (
+        slot: 'logo_light_path' | 'logo_dark_path' | 'square_mark_path' | 'favicon_path',
+        file: File,
+    ) => {
+        setUploadingSlot(slot);
+        try {
+            const fd = new FormData();
+            fd.append('slot', slot);
+            fd.append('file', file);
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+            const res = await fetch('/admin/branding/upload-asset', {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                body: fd,
+            });
+            const data = await res.json();
+            if (res.ok && data.path) {
+                form.setData(slot, data.path);
+            }
+        } finally {
+            setUploadingSlot(null);
+        }
+    };
 
     const [previewResult, setPreviewResult] = useState<{
         valid: boolean;
@@ -231,6 +261,42 @@ export default function Branding({
                             className="cp-input"
                         />
                     </FormField>
+
+                    <div
+                        className="grid gap-4 sm:grid-cols-2 rounded-[12px] border p-4"
+                        style={{ borderColor: 'var(--cp-border)' }}
+                    >
+                        {(
+                            [
+                                ['logo_light_path', 'Light Mode Logo'],
+                                ['logo_dark_path', 'Dark Mode Logo'],
+                                ['square_mark_path', 'Square Brand Mark'],
+                                ['favicon_path', 'Browser Favicon'],
+                            ] as const
+                        ).map(([slot, label]) => (
+                            <FormField key={slot} id={`brand_${slot}`} label={label}>
+                                <div className="space-y-1.5">
+                                    <input
+                                        type="text"
+                                        value={form.data[slot]}
+                                        onChange={(e) => form.setData(slot, e.target.value)}
+                                        placeholder="/brand-assets/..."
+                                        className="cp-input text-xs font-mono"
+                                    />
+                                    <input
+                                        type="file"
+                                        accept="image/png,image/jpeg,image/webp,image/svg+xml,.ico"
+                                        disabled={uploadingSlot === slot}
+                                        onChange={(e) => {
+                                            const f = e.target.files?.[0];
+                                            if (f) void uploadBrandAsset(slot, f);
+                                        }}
+                                        className="cp-input text-xs"
+                                    />
+                                </div>
+                            </FormField>
+                        ))}
+                    </div>
 
                     <FormField
                         id="change_note"

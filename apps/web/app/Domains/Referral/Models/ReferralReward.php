@@ -17,6 +17,8 @@ class ReferralReward extends Model
         'reward_value',
         'status',
         'granted_at_utc',
+        'redeemed_at_utc',
+        'redeemed_subscription_id',
         'revoked_at_utc',
         'revoke_reason',
     ];
@@ -26,6 +28,8 @@ class ReferralReward extends Model
         return [
             'reward_value' => 'integer',
             'granted_at_utc' => 'datetime',
+            'redeemed_at_utc' => 'datetime',
+            'redeemed_subscription_id' => 'integer',
             'revoked_at_utc' => 'datetime',
         ];
     }

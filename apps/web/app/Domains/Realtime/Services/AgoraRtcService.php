@@ -5,16 +5,20 @@ namespace App\Domains\Realtime\Services;
 use App\Domains\Creator\Models\CreatorProfile;
 use App\Domains\Engagement\Models\NotificationRecord;
 use App\Domains\Messaging\Models\Conversation;
+use App\Domains\Operations\Models\IntegrationConfig;
 use App\Domains\Operations\Services\PluginRuntimeRegistry;
 use App\Domains\Realtime\Events\LiveChatBroadcast;
 use App\Domains\Realtime\Events\RealtimeSessionBroadcast;
 use App\Domains\Realtime\Models\CallSession;
 use App\Domains\Realtime\Models\LiveSession;
+use App\Domains\Realtime\Support\AgoraAccessToken2;
 use App\Domains\Subscription\Services\ContentEntitlementService;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Outbox\OutboxRecorder;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -35,24 +39,63 @@ final readonly class AgoraRtcService
     ) {}
 
     /**
-     * Generates a short-lived (5-minute) signed RTC token without ever leaking App Certificate.
+     * Resolves Agora credentials from encrypted integration_configs first, falling back to config/services.php.
+     *
+     * @return array{app_id: string, app_certificate: string}
+     */
+    public function resolveAgoraCredentials(): array
+    {
+        $appId = null;
+        $appCert = null;
+
+        try {
+            $cfg = IntegrationConfig::query()->where('provider_key', 'agora')->first();
+            if ($cfg !== null) {
+                $pub = (array) ($cfg->public_config ?? []);
+                $appId = ! empty($pub['app_id']) ? (string) $pub['app_id'] : null;
+
+                if (! empty($cfg->encrypted_secrets)) {
+                    $decoded = json_decode(Crypt::decryptString($cfg->encrypted_secrets), true, 512, JSON_THROW_ON_ERROR);
+                    $appCert = ! empty($decoded['primary_secret']) ? (string) $decoded['primary_secret'] : null;
+                }
+            }
+        } catch (\Throwable) {
+            // Fall back to environment config
+        }
+
+        return [
+            'app_id' => $appId ?: (string) config('services.agora.app_id', env('AGORA_APP_ID', 'agora_sandbox_app')),
+            'app_certificate' => $appCert ?: (string) config('services.agora.app_certificate', env('AGORA_APP_CERTIFICATE', config('app.key'))),
+        ];
+    }
+
+    /**
+     * Generates a short-lived (5-minute) official Agora AccessToken2 (v007) without ever leaking App Certificate.
      *
      * @return array{app_id: string, channel_name: string, rtc_token: string, uid: string, role: string, expires_at_utc: string}
      */
     public function issueRtcToken(string $channelName, User $user, string $role): array
     {
-        $appId = (string) config('services.agora.app_id', env('AGORA_APP_ID', 'agora_sandbox_app'));
-        $appCert = (string) config('services.agora.app_certificate', env('AGORA_APP_CERTIFICATE', config('app.key')));
+        $creds = $this->resolveAgoraCredentials();
         $expiresAt = now()->utc()->addSeconds(self::TOKEN_TTL_SECONDS);
-        $expiresTs = $expiresAt->timestamp;
 
-        $payload = "{$appId}:{$channelName}:{$user->public_id}:{$role}:{$expiresTs}";
-        $signature = hash_hmac('sha256', $payload, $appCert);
+        $agoraRole = $role === 'publisher'
+            ? AgoraAccessToken2::ROLE_PUBLISHER
+            : AgoraAccessToken2::ROLE_SUBSCRIBER;
+
+        $rtcToken = AgoraAccessToken2::buildTokenWithUserAccount(
+            appId: $creds['app_id'],
+            appCertificate: $creds['app_certificate'],
+            channelName: $channelName,
+            account: $user->public_id,
+            role: $agoraRole,
+            tokenExpireSeconds: self::TOKEN_TTL_SECONDS,
+        );
 
         return [
-            'app_id' => $appId,
+            'app_id' => $creds['app_id'],
             'channel_name' => $channelName,
-            'rtc_token' => '007'.base64_encode("{$payload}:{$signature}"),
+            'rtc_token' => $rtcToken,
             'uid' => $user->public_id,
             'role' => $role,
             'expires_at_utc' => $expiresAt->toIso8601String(),
@@ -62,8 +105,12 @@ final readonly class AgoraRtcService
     /**
      * @return array{session: LiveSession, rtc: array<string, string>}
      */
-    public function startLiveSession(User $creator, string $title, string $accessMode = 'public'): array
-    {
+    public function startLiveSession(
+        User $creator,
+        string $title,
+        string $accessMode = 'public',
+        ?CarbonInterface $scheduledForUtc = null,
+    ): array {
         if (! app(PluginRuntimeRegistry::class)->isEnabled('agora-live-hd')) {
             throw new AuthorizationException('Agora Live & Calls plugin is currently disabled by administrator.');
         }
@@ -84,7 +131,7 @@ final readonly class AgoraRtcService
             throw ValidationException::withMessages(['live' => ['You already have an active live session.']]);
         }
 
-        return DB::transaction(function () use ($creator, $title, $accessMode): array {
+        return DB::transaction(function () use ($creator, $title, $accessMode, $scheduledForUtc): array {
             $channelName = 'live_'.strtolower((string) Str::ulid());
             $session = LiveSession::query()->create([
                 'creator_user_id' => $creator->id,
@@ -93,6 +140,7 @@ final readonly class AgoraRtcService
                 'status' => 'live',
                 'agora_channel_name' => $channelName,
                 'started_at_utc' => now()->utc(),
+                'scheduled_for_utc' => $scheduledForUtc?->utc(),
             ]);
 
             DB::table('live_participants')->insert([

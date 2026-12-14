@@ -2,7 +2,9 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../bootstrap/bootstrap_models.dart';
+import '../account/account_settings_and_legal_screens.dart';
 import '../auth/auth_controller.dart';
 
 class MaintenanceOrUpdateScreen extends StatelessWidget {
@@ -68,7 +70,25 @@ class MaintenanceOrUpdateScreen extends StatelessWidget {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 20),
-                      FilledButton(
+                      if (isMandatoryUpdate) ...[
+                        FilledButton.icon(
+                          onPressed: () async {
+                            final url = !kIsWeb && Platform.isIOS
+                                ? config.appVersions.iosStoreUrl
+                                : config.appVersions.androidStoreUrl;
+                            if (url != null && url.isNotEmpty) {
+                              await launchUrl(
+                                Uri.parse(url),
+                                mode: LaunchMode.externalApplication,
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.open_in_new),
+                          label: const Text('Update Now in Store'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      OutlinedButton(
                         onPressed: onRetry,
                         child: Text(isMandatoryUpdate ? 'Check Status Again' : 'Retry Connection'),
                       ),
@@ -322,9 +342,49 @@ class _AuthEntryScreenState extends ConsumerState<AuthEntryScreen> {
                           contentPadding: EdgeInsets.zero,
                           value: _termsAccepted,
                           onChanged: (v) => setState(() => _termsAccepted = v == true),
-                          title: const Text(
-                            'I accept the Terms of Service and Privacy Notice.',
-                            style: TextStyle(fontSize: 14),
+                          title: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text('I accept the ', style: TextStyle(fontSize: 14)),
+                              InkWell(
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const CmsLegalPageScreen(
+                                      slug: 'terms',
+                                      title: 'Terms of Service',
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Terms of Service',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: Theme.of(context).colorScheme.primary,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ),
+                              const Text(' and ', style: TextStyle(fontSize: 14)),
+                              InkWell(
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const CmsLegalPageScreen(
+                                      slug: 'privacy',
+                                      title: 'Privacy Notice',
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Privacy Notice',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: Theme.of(context).colorScheme.primary,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ),
+                              const Text('.', style: TextStyle(fontSize: 14)),
+                            ],
                           ),
                         ),
                         CheckboxListTile(
@@ -372,6 +432,17 @@ class _AuthEntryScreenState extends ConsumerState<AuthEntryScreen> {
                             TextButton(
                               onPressed: () => setState(() => _mode = _AuthMode.forgot),
                               child: const Text('Forgot password?'),
+                            ),
+                          if (_mode == _AuthMode.forgot)
+                            TextButton(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => ResetPasswordScreen(
+                                    initialEmail: _emailCtrl.text.trim(),
+                                  ),
+                                ),
+                              ),
+                              child: const Text('Have a reset token?'),
                             ),
                         ],
                       ),

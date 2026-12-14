@@ -199,6 +199,42 @@ class AdminConsoleController extends Controller
         return back()->with('success', "Updated staff capabilities for @{$target->username}.");
     }
 
+    public function promoteStaffAdmin(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'identifier' => ['required', 'string', 'min:2', 'max:190'],
+            'capabilities' => ['required', 'array', 'min:1'],
+            'capabilities.*' => ['string', 'in:users,moderation,finance,settings,integrations,audit_read'],
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        /** @var User $admin */
+        $admin = $request->user();
+        abort_unless($admin->is_owner_admin && $admin->hasValidStepUp(), 403, 'Owner admin with active step-up authentication is required to promote staff.');
+
+        $id = strtolower(trim($validated['identifier']));
+        $target = User::query()
+            ->where('email_normalized', $id)
+            ->orWhere('username', ltrim($id, '@'))
+            ->first();
+
+        if ($target === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'identifier' => ['No matching user found for that email or username.'],
+            ]);
+        }
+
+        $target->forceFill(['is_staff_admin' => true])->save();
+        $this->identityService->adminSyncStaffPermissions(
+            actor: $admin,
+            staffTarget: $target,
+            capabilities: $validated['capabilities'],
+            reason: 'Promoted to staff admin: '.$validated['reason'],
+        );
+
+        return back()->with('success', "Promoted @{$target->username} to staff administrator.");
+    }
+
     public function auditLogs(Request $request): Response
     {
         $actionFilter = trim((string) $request->query('action', ''));

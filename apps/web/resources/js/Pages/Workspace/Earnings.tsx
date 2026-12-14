@@ -64,6 +64,11 @@ export default function Earnings({
         country_code: 'US',
     });
 
+    const connectForm = useForm({
+        country_code: 'US',
+        currency: summary.currency || 'USD',
+    });
+
     const withdrawForm = useForm({
         amount_minor: summary.available_balance.amount_minor || 5000,
     });
@@ -173,14 +178,38 @@ export default function Earnings({
                         }}
                         className="cp-card p-6 space-y-4"
                     >
-                        <h2 className="text-base font-bold">Payout Destination (Step-Up Required)</h2>
+                        <h2 className="text-base font-bold">Payout Onboarding & Destination (Step-Up Required)</h2>
                         {destinations.length > 0 && (
                             <p className="text-xs cp-text-muted">
                                 Active destination: <strong>{destinations[0].masked_label}</strong> (
                                 {destinations[0].verification_status})
                             </p>
                         )}
-                        <FormField id="dest_label" label="Masked display label" required>
+                        <div className="rounded-[12px] border p-3 space-y-3" style={{ borderColor: 'var(--cp-border)' }}>
+                            <p className="text-xs font-semibold">Stripe Connect Express Onboarding</p>
+                            <div className="flex flex-wrap items-end gap-2">
+                                <FormField id="connect_country" label="Country (ISO-2)">
+                                    <input
+                                        id="connect_country"
+                                        type="text"
+                                        maxLength={2}
+                                        value={connectForm.data.country_code}
+                                        onChange={(e) => connectForm.setData('country_code', e.target.value.toUpperCase())}
+                                        className="cp-input w-24 uppercase"
+                                    />
+                                </FormField>
+                                <Button
+                                    type="button"
+                                    loading={connectForm.processing}
+                                    disabled={!auth.user?.step_up_active}
+                                    disabledReason="Complete Step-Up verification in Settings first."
+                                    onClick={() => connectForm.post('/studio/payout-onboarding')}
+                                >
+                                    Connect Stripe Express
+                                </Button>
+                            </div>
+                        </div>
+                        <FormField id="dest_label" label="Manual / Masked display label" required>
                             <input
                                 id="dest_label"
                                 type="text"

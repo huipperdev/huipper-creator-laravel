@@ -215,20 +215,19 @@ class AdminCommunicationAndGrowthController extends Controller
         ]);
 
         $recipient = (string) ($data['recipient_email'] ?? $request->user()->email);
-        $rendered = $this->engagement->renderBrandedEmail($templateKey, [
+        $this->engagement->sendBrandedEmail($recipient, $templateKey, [
             'display_name' => $request->user()->display_name,
             'creator_username' => 'nabila_beats',
             'amount_formatted' => '$9.99',
             'order_public_id' => '01JTESTORDER0001',
+            'payout_public_id' => '01JTESTPAYOUT001',
+            'action_url' => url('/settings'),
+            'action_label' => 'Open Settings',
+            'message_body' => 'This is a test branded email notification.',
+            'reset_token' => 'test_token_preview',
+            'action_taken' => 'warning_issued',
+            'reason' => 'Test moderation preview',
         ]);
-
-        try {
-            \Illuminate\Support\Facades\Mail::raw(
-                $rendered['body_text'],
-                fn ($msg) => $msg->to($recipient)->subject('[TEST] '.$rendered['subject'])
-            );
-        } catch (\Throwable) {
-        }
 
         app(\App\Support\Audit\AuditLogger::class)->record(
             actor: $request->user(),

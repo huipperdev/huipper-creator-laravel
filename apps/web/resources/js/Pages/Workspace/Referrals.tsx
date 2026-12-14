@@ -1,6 +1,8 @@
-import React from 'react';
-import { Gift } from 'lucide-react';
+import React, { useState } from 'react';
+import { useForm } from '@inertiajs/react';
+import { Check, Copy, Gift } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
+import { Button } from '@/components/ui/Button';
 import { StatusChip } from '@/components/ui/FormField';
 
 export default function Referrals({
@@ -12,8 +14,22 @@ export default function Referrals({
     referralCode: string;
     program: { name: string; window_days: number; reward_type: string; reward_value: number };
     attributions: Array<{ public_id: string; status: string; attributed_at_utc: string; expires_at_utc: string }>;
-    rewards: Array<{ public_id: string; reward_type: string; reward_value: number; status: string }>;
+    rewards: Array<{ public_id: string; reward_type: string; reward_value: number; status: string; redeemed_at_utc?: string | null }>;
 }) {
+    const [copied, setCopied] = useState(false);
+    const claimForm = useForm({ code: '' });
+
+    const copyLink = async () => {
+        const shareUrl = `${window.location.origin}/register?ref=${encodeURIComponent(referralCode)}`;
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // Clipboard unavailable
+        }
+    };
+
     return (
         <WorkspaceLayout title="Referrals">
             <section className="cp-card p-5 space-y-3">
@@ -24,14 +40,48 @@ export default function Referrals({
                 <p className="text-sm cp-text-muted">
                     Share your personal referral code. When an invitee completes a qualifying purchase within{' '}
                     {program.window_days} days, you unlock {program.reward_value} ({program.reward_type}). Non-cash
-                    rewards only.
+                    rewards are automatically applied to your next subscription period.
                 </p>
-                <div
-                    className="rounded-[12px] border px-4 py-3 font-mono text-lg font-bold tracking-wider"
-                    style={{ borderColor: 'var(--cp-border)' }}
-                >
-                    {referralCode}
+                <div className="flex flex-wrap items-center gap-3">
+                    <div
+                        className="flex-1 rounded-[12px] border px-4 py-3 font-mono text-lg font-bold tracking-wider"
+                        style={{ borderColor: 'var(--cp-border)' }}
+                    >
+                        {referralCode}
+                    </div>
+                    <Button type="button" variant="secondary" onClick={copyLink}>
+                        {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        <span className="ml-1.5">{copied ? 'Copied Link' : 'Copy Share Link'}</span>
+                    </Button>
                 </div>
+            </section>
+
+            <section className="cp-card p-5 space-y-3">
+                <h3 className="text-sm font-semibold">Have an Invite Code? Claim Referral</h3>
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        claimForm.post('/referrals/claim', { onSuccess: () => claimForm.reset('code') });
+                    }}
+                    className="flex flex-wrap gap-2"
+                >
+                    <input
+                        type="text"
+                        value={claimForm.data.code}
+                        onChange={(e) => claimForm.setData('code', e.target.value.toUpperCase())}
+                        placeholder="Enter friend's referral code"
+                        className="cp-input flex-1 text-sm uppercase"
+                        required
+                    />
+                    <Button type="submit" loading={claimForm.processing}>
+                        Claim Code
+                    </Button>
+                </form>
+                {claimForm.errors.code && (
+                    <p className="text-xs" style={{ color: 'var(--cp-error)' }}>
+                        {claimForm.errors.code}
+                    </p>
+                )}
             </section>
 
             <div className="grid gap-4 md:grid-cols-2">

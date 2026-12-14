@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:video_player/video_player.dart';
 import 'content_models.dart';
 import 'content_repository.dart';
 import 'creator_and_post_detail_screens.dart';
@@ -14,6 +15,7 @@ class FeedPostCard extends StatelessWidget {
     required this.onReport,
     this.onOpenCreator,
     this.onOpenComments,
+    this.onUnlockPpv,
   });
 
   final FeedPost post;
@@ -22,6 +24,7 @@ class FeedPostCard extends StatelessWidget {
   final VoidCallback onReport;
   final VoidCallback? onOpenCreator;
   final VoidCallback? onOpenComments;
+  final VoidCallback? onUnlockPpv;
 
   String _accessLabel() {
     switch (post.accessMode) {
@@ -101,14 +104,16 @@ class FeedPostCard extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        m.playbackUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const ListTile(
-                          leading: Icon(Icons.broken_image_outlined),
-                          title: Text('Media preview unavailable'),
-                        ),
-                      ),
+                      child: m.mediaKind == 'video'
+                          ? _InlineFeedVideoPlayer(url: m.playbackUrl)
+                          : Image.network(
+                              m.playbackUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const ListTile(
+                                leading: Icon(Icons.broken_image_outlined),
+                                title: Text('Media preview unavailable'),
+                              ),
+                            ),
                     ),
                   ),
               ],
@@ -134,6 +139,16 @@ class FeedPostCard extends StatelessWidget {
                       post.lockReason ?? 'Access required',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (post.accessMode == 'ppv' && onUnlockPpv != null) ...[
+                      const SizedBox(height: 10),
+                      FilledButton.tonalIcon(
+                        onPressed: onUnlockPpv,
+                        icon: const Icon(Icons.lock_open_outlined, size: 18),
+                        label: Text(
+                          'Unlock ${post.ppvFormatted ?? 'PPV'}',
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -494,16 +509,22 @@ class CreatorComposerView extends ConsumerStatefulWidget {
 class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
   final _captionCtrl = TextEditingController();
   final _teaserCtrl = TextEditingController();
+  final _ppvPriceCtrl = TextEditingController(text: '500');
+  final _scheduleCtrl = TextEditingController();
   String _accessMode = 'public_free';
+  String _publishAction = 'publish';
   bool _submitting = false;
   bool _uploading = false;
-  String? _attachedMediaId;
+  double _uploadProgress = 0.0;
+  final List<String> _attachedMediaIds = [];
   String? _statusMessage;
 
   @override
   void dispose() {
     _captionCtrl.dispose();
     _teaserCtrl.dispose();
+    _ppvPriceCtrl.dispose();
+    _scheduleCtrl.dispose();
     super.dispose();
   }
 
@@ -511,19 +532,31 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
     if (_uploading) return;
     setState(() {
       _uploading = true;
+      _uploadProgress = 0.0;
       _statusMessage = null;
     });
     try {
       final uploader = ref.read(mobileMediaUploadServiceProvider);
       final id = isVideo
-          ? await uploader.pickAndUploadVideo(purpose: 'post_video')
-          : await uploader.pickAndUploadImage(purpose: 'post_image');
+          ? await uploader.pickAndUploadVideo(
+              purpose: 'post_video',
+              onProgress: (p) {
+                if (mounted) setState(() => _uploadProgress = p);
+              },
+            )
+          : await uploader.pickAndUploadImage(
+              purpose: 'post_image',
+              onProgress: (p) {
+                if (mounted) setState(() => _uploadProgress = p);
+              },
+            );
       if (!mounted) return;
       setState(() {
         _uploading = false;
         if (id != null && id.isNotEmpty) {
-          _attachedMediaId = id;
-          _statusMessage = 'Media uploaded ($id). Ready to publish.';
+          _attachedMediaIds.add(id);
+          _statusMessage =
+              'Uploaded media (${_attachedMediaIds.length} attached). Ready to publish.';
         }
       });
     } catch (e) {
@@ -542,20 +575,31 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
       _statusMessage = null;
     });
     try {
+      final parsedPpv = int.tryParse(_ppvPriceCtrl.text.trim()) ?? 500;
       await ref.read(contentRepositoryProvider).publishTextPost(
             caption: _captionCtrl.text,
             accessMode: _accessMode,
             teaserText: _teaserCtrl.text,
-            ppvPriceMinor: _accessMode == 'ppv' ? 500 : null,
-            mediaPublicIds: _attachedMediaId != null ? [_attachedMediaId!] : null,
+            ppvPriceMinor: _accessMode == 'ppv' ? parsedPpv : null,
+            mediaPublicIds:
+                _attachedMediaIds.isNotEmpty ? List.of(_attachedMediaIds) : null,
+            publishAction: _publishAction,
+            scheduledForUtc: _publishAction == 'schedule'
+                ? _scheduleCtrl.text.trim()
+                : null,
           );
       _captionCtrl.clear();
       _teaserCtrl.clear();
+      _scheduleCtrl.clear();
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _attachedMediaId = null;
-        _statusMessage = 'Post published successfully.';
+        _attachedMediaIds.clear();
+        _statusMessage = _publishAction == 'schedule'
+            ? 'Post scheduled successfully (UTC).'
+            : _publishAction == 'draft'
+                ? 'Draft saved.'
+                : 'Post published successfully.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -567,14 +611,14 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
   }
 
   Future<void> _publishStory() async {
-    if (_submitting || _attachedMediaId == null) return;
+    if (_submitting || _attachedMediaIds.isEmpty) return;
     setState(() {
       _submitting = true;
       _statusMessage = null;
     });
     try {
       await ref.read(contentRepositoryProvider).publishStory(
-            mediaPublicId: _attachedMediaId!,
+            mediaPublicId: _attachedMediaIds.first,
             accessMode: _accessMode == 'ppv' ? 'subscribers' : _accessMode,
             caption: _captionCtrl.text,
           );
@@ -582,7 +626,7 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _attachedMediaId = null;
+        _attachedMediaIds.clear();
         _statusMessage = '24h Story published successfully.';
       });
     } catch (e) {
@@ -626,10 +670,20 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
                     DropdownMenuItem(value: 'public_free', child: Text('Public Free')),
                     DropdownMenuItem(value: 'followers_free', child: Text('Followers Free')),
                     DropdownMenuItem(value: 'subscribers', child: Text('Subscribers Only')),
-                    DropdownMenuItem(value: 'ppv', child: Text('Pay-Per-View (\$5.00)')),
+                    DropdownMenuItem(value: 'ppv', child: Text('Pay-Per-View (Custom Price)')),
                   ],
                   onChanged: (v) => setState(() => _accessMode = v ?? 'public_free'),
                 ),
+                if (_accessMode == 'ppv') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _ppvPriceCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'PPV Price (minor cents, e.g. 500 = \$5.00)',
+                    ),
+                  ),
+                ],
                 if (_accessMode != 'public_free') ...[
                   const SizedBox(height: 12),
                   TextField(
@@ -638,6 +692,30 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
                   ),
                 ],
                 const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _publishAction,
+                  decoration: const InputDecoration(labelText: 'Publish Action'),
+                  items: const [
+                    DropdownMenuItem(value: 'publish', child: Text('Publish Now')),
+                    DropdownMenuItem(value: 'schedule', child: Text('Schedule (UTC)')),
+                    DropdownMenuItem(value: 'draft', child: Text('Save as Draft')),
+                  ],
+                  onChanged: (v) => setState(() => _publishAction = v ?? 'publish'),
+                ),
+                if (_publishAction == 'schedule') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _scheduleCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Scheduled UTC (ISO-8601, e.g. 2026-12-20T18:00:00Z)',
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (_uploading) ...[
+                  LinearProgressIndicator(value: _uploadProgress > 0 ? _uploadProgress : null),
+                  const SizedBox(height: 8),
+                ],
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -652,10 +730,10 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
                       icon: const Icon(Icons.videocam_outlined, size: 18),
                       label: const Text('Attach Video'),
                     ),
-                    if (_attachedMediaId != null)
+                    for (final mid in _attachedMediaIds)
                       InputChip(
-                        label: const Text('Media attached'),
-                        onDeleted: () => setState(() => _attachedMediaId = null),
+                        label: Text('Media ${mid.substring(mid.length > 6 ? mid.length - 6 : 0)}'),
+                        onDeleted: () => setState(() => _attachedMediaIds.remove(mid)),
                       ),
                   ],
                 ),
@@ -665,10 +743,10 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
                     Expanded(
                       child: FilledButton(
                         onPressed: _submitting ? null : _publish,
-                        child: Text(_submitting ? 'Publishing...' : 'Publish Post'),
+                        child: Text(_submitting ? 'Saving...' : 'Submit Post'),
                       ),
                     ),
-                    if (_attachedMediaId != null) ...[
+                    if (_attachedMediaIds.isNotEmpty) ...[
                       const SizedBox(width: 8),
                       FilledButton.tonal(
                         onPressed: _submitting ? null : _publishStory,
@@ -684,6 +762,65 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _InlineFeedVideoPlayer extends StatefulWidget {
+  const _InlineFeedVideoPlayer({required this.url});
+
+  final String url;
+
+  @override
+  State<_InlineFeedVideoPlayer> createState() => _InlineFeedVideoPlayerState();
+}
+
+class _InlineFeedVideoPlayerState extends State<_InlineFeedVideoPlayer> {
+  VideoPlayerController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.url.isNotEmpty) {
+      final ctrl = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+      _controller = ctrl;
+      ctrl.initialize().then((_) {
+        if (mounted) setState(() {});
+      }).catchError((_) {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = _controller;
+    if (ctrl == null || !ctrl.value.isInitialized) {
+      return const ListTile(
+        leading: Icon(Icons.play_circle_outline),
+        title: Text('Video preview'),
+      );
+    }
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        AspectRatio(
+          aspectRatio: ctrl.value.aspectRatio,
+          child: VideoPlayer(ctrl),
+        ),
+        IconButton.filled(
+          onPressed: () {
+            setState(() {
+              ctrl.value.isPlaying ? ctrl.pause() : ctrl.play();
+            });
+          },
+          icon: Icon(ctrl.value.isPlaying ? Icons.pause : Icons.play_arrow),
         ),
       ],
     );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap/bootstrap_service.dart';
+import '../account/account_settings_and_legal_screens.dart';
 import '../commerce/commerce_models.dart';
 import '../commerce/commerce_repository.dart';
 import '../commerce/commerce_screens.dart';
@@ -36,11 +37,15 @@ void openStoryGroupViewer(BuildContext context, WidgetRef ref, StoryGroupModel g
               creatorUsername: group.creator.username,
               caption: s.caption ?? '',
               accessMode: s.accessMode,
+              playbackUrl: s.playbackUrl,
+              mediaKind: s.mediaKind,
             ),
         ],
         onStoryViewed: (id) {
           ref.read(contentRepositoryProvider).recordStoryView(id).catchError((_) {});
         },
+        onStoryReply: (storyId, body) =>
+            ref.read(contentRepositoryProvider).replyToStory(storyId, body),
       ),
     ),
   );
@@ -280,6 +285,30 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                               label: const Text('Message'),
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          PopupMenuButton<String>(
+                            onSelected: (action) async {
+                              final creatorId = creator['public_id']?.toString() ?? '';
+                              if (creatorId.isEmpty) return;
+                              if (action == 'mute') {
+                                await ref.read(contentRepositoryProvider).muteUser(creatorId);
+                              } else if (action == 'block') {
+                                await ref.read(contentRepositoryProvider).blockUser(creatorId);
+                              } else if (action == 'report') {
+                                await showReportTargetDialog(
+                                  context: context,
+                                  ref: ref,
+                                  targetType: 'user',
+                                  targetPublicId: creatorId,
+                                );
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'mute', child: Text('Mute Creator')),
+                              PopupMenuItem(value: 'block', child: Text('Block Creator')),
+                              PopupMenuItem(value: 'report', child: Text('Report Creator')),
+                            ],
+                          ),
                         ],
                       ),
                       if (_plans.isNotEmpty) ...[
@@ -322,10 +351,11 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                                   .read(contentRepositoryProvider)
                                   .setBookmark(p.publicId, bookmark: !p.bookmarked)
                                   .then((_) => _load()),
-                              onReport: () => ref.read(contentRepositoryProvider).submitReport(
+                              onReport: () => showReportTargetDialog(
+                                    context: context,
+                                    ref: ref,
                                     targetType: 'post',
                                     targetPublicId: p.publicId,
-                                    reasonCode: 'policy_violation',
                                   ),
                             ),
                           ),

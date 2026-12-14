@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'bootstrap/bootstrap_models.dart';
 import 'bootstrap/bootstrap_service.dart';
 import 'core/theme/brand_theme.dart';
@@ -27,10 +28,25 @@ class CreatorPlatformMobileApp extends ConsumerStatefulWidget {
 
 class _CreatorPlatformMobileAppState
     extends ConsumerState<CreatorPlatformMobileApp> with WidgetsBindingObserver {
+  int _resolvedBuildNumber = kCurrentAppBuildNumber;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _loadPackageBuildNumber();
+  }
+
+  Future<void> _loadPackageBuildNumber() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final parsed = int.tryParse(info.buildNumber);
+      if (parsed != null && parsed > 0 && mounted) {
+        setState(() => _resolvedBuildNumber = parsed);
+      }
+    } catch (_) {
+      // Test environment or unsupported platform falls back to compile-time constant
+    }
   }
 
   @override
@@ -51,10 +67,10 @@ class _CreatorPlatformMobileAppState
     if (kIsWeb) return false;
     try {
       if (Platform.isIOS) {
-        return kCurrentAppBuildNumber < config.appVersions.minIosBuild;
+        return _resolvedBuildNumber < config.appVersions.minIosBuild;
       }
       if (Platform.isAndroid) {
-        return kCurrentAppBuildNumber < config.appVersions.minAndroidBuild;
+        return _resolvedBuildNumber < config.appVersions.minAndroidBuild;
       }
     } catch (_) {}
     return false;
@@ -64,6 +80,7 @@ class _CreatorPlatformMobileAppState
   Widget build(BuildContext context) {
     final bootstrapAsync = ref.watch(bootstrapControllerProvider);
     final authState = ref.watch(authControllerProvider);
+    final themeMode = ref.watch(themeModeControllerProvider);
 
     final activeConfig =
         bootstrapAsync.asData?.value ?? BootstrapConfig.fallbackDefault();
@@ -82,7 +99,7 @@ class _CreatorPlatformMobileAppState
       debugShowCheckedModeBanner: false,
       theme: lightTheme,
       darkTheme: darkTheme,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       home: _buildRootScreen(bootstrapAsync, activeConfig, authState),
     );
   }

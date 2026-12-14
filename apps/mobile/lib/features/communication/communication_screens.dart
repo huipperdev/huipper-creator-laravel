@@ -44,12 +44,89 @@ class _MessagesAndCallsHubViewState
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Live Now (Agora RTC)',
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Live Now (Agora RTC)',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  final titleCtrl = TextEditingController();
+                  String accessMode = 'public';
+                  final start = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => StatefulBuilder(
+                      builder: (ctx, setDlg) => AlertDialog(
+                        title: const Text('Start Live Stream'),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextField(
+                              controller: titleCtrl,
+                              decoration: const InputDecoration(labelText: 'Stream Title'),
+                            ),
+                            const SizedBox(height: 10),
+                            DropdownButtonFormField<String>(
+                              initialValue: accessMode,
+                              decoration: const InputDecoration(labelText: 'Audience'),
+                              items: const [
+                                DropdownMenuItem(value: 'public', child: Text('Public')),
+                                DropdownMenuItem(value: 'followers', child: Text('Followers Only')),
+                                DropdownMenuItem(value: 'subscribers', child: Text('Subscribers Only')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setDlg(() => accessMode = v);
+                              },
+                            ),
+                          ],
+                        ),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Go Live')),
+                        ],
+                      ),
+                    ),
+                  );
+                  if (start == true && titleCtrl.text.trim().length >= 3 && context.mounted) {
+                    try {
+                      final res = await ref.read(apiClientProvider).postJson(
+                        '/live',
+                        data: {'title': titleCtrl.text.trim(), 'access_mode': accessMode},
+                      );
+                      final data = (res['data'] as Map<String, dynamic>?) ?? const {};
+                      final rtc = (data['rtc'] as Map<String, dynamic>?) ?? const {};
+                      final liveId = data['live_public_id']?.toString();
+                      if (context.mounted && rtc.isNotEmpty) {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => MobileRtcStageScreen(
+                              title: titleCtrl.text.trim(),
+                              livePublicId: liveId,
+                              credentials: RtcSessionCredentials.fromJson(rtc),
+                            ),
+                          ),
+                        );
+                        _refresh();
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Cannot start live: $e')),
+                        );
+                      }
+                    }
+                  }
+                  titleCtrl.dispose();
+                },
+                icon: const Icon(Icons.podcasts, size: 18),
+                label: const Text('Go Live'),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           FutureBuilder<List<LiveSessionSummary>>(

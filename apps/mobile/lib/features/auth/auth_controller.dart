@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import '../../bootstrap/bootstrap_service.dart';
 import '../../core/api/api_client.dart';
 import 'auth_models.dart';
@@ -173,10 +175,44 @@ class AuthController extends Notifier<AuthState> {
       state = state.copyWith(
         isSubmitting: false,
         infoMessage:
-            'If an account matches that email, a password reset link has been sent.',
+            'If an account matches that email, a password reset link/token has been sent.',
       );
     } on ApiClientException catch (e) {
       state = state.copyWith(isSubmitting: false, errorMessage: e.message);
+    }
+  }
+
+  Future<bool> resetPassword({
+    required String email,
+    required String token,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    if (state.isSubmitting) return false;
+    state = state.copyWith(isSubmitting: true, clearError: true, clearInfo: true);
+    try {
+      final api = ref.read(apiClientProvider);
+      await api.postJson(
+        '/auth/reset-password',
+        data: {
+          'email': email.trim(),
+          'token': token.trim(),
+          'password': password,
+          'password_confirmation': passwordConfirmation,
+        },
+      );
+      state = state.copyWith(
+        isSubmitting: false,
+        infoMessage: 'Password reset successfully. Sign in with your new password.',
+      );
+      return true;
+    } on ApiClientException catch (e) {
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage: e.message,
+        fieldErrors: e.fieldErrors,
+      );
+      return false;
     }
   }
 
@@ -235,6 +271,7 @@ class AuthController extends Notifier<AuthState> {
       final storage = ref.read(sessionStorageProvider);
       await api.postJson(
         '/account/deletion-request',
+        idempotencyKey: const Uuid().v4(),
         data: {
           'current_password': currentPassword,
           if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
@@ -260,4 +297,24 @@ class AuthController extends Notifier<AuthState> {
 
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
+);
+
+class ThemeModeController extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() => ThemeMode.system;
+
+  void setFromPreference(String pref) {
+    switch (pref) {
+      case 'light':
+        state = ThemeMode.light;
+      case 'dark':
+        state = ThemeMode.dark;
+      default:
+        state = ThemeMode.system;
+    }
+  }
+}
+
+final themeModeControllerProvider = NotifierProvider<ThemeModeController, ThemeMode>(
+  ThemeModeController.new,
 );

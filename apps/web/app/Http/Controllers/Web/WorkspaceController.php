@@ -156,6 +156,7 @@ class WorkspaceController extends Controller
             'bio' => ['required', 'string', 'min:20', 'max:1500'],
             'country_code' => ['required', 'string', 'size:2'],
             'category_public_id' => ['nullable', 'string'],
+            'verification_evidence_media_public_id' => ['nullable', 'string', 'size:26'],
             'creator_terms_accepted' => ['required', 'accepted'],
             'community_rules_accepted' => ['required', 'accepted'],
         ]);
@@ -165,6 +166,34 @@ class WorkspaceController extends Controller
         $this->creatorOnboarding->submitApplication($user, $validated, $request);
 
         return back()->with('success', 'Creator application submitted for admin review.');
+    }
+
+    public function uploadKycDocument(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $file = $request->file('file');
+        $bytes = (string) file_get_contents($file->getRealPath());
+
+        $session = $this->mediaPipeline->initiateSession($user, [
+            'purpose' => 'verification_doc',
+            'original_filename' => $file->getClientOriginalName(),
+            'declared_mime' => $file->getMimeType() ?? $file->getClientMimeType(),
+            'byte_size' => strlen($bytes),
+            'sha256_checksum' => hash('sha256', $bytes),
+        ]);
+        $this->mediaPipeline->writeChunk($user, $session, $bytes);
+        $asset = $this->mediaPipeline->finalizeSession($user, $session, 'Creator KYC evidence');
+
+        return response()->json([
+            'media_public_id' => $asset->public_id,
+            'detected_mime' => $asset->detected_mime,
+            'source_bytes' => $asset->source_bytes,
+        ], 201);
     }
 
     public function studio(Request $request): Response
@@ -197,6 +226,10 @@ class WorkspaceController extends Controller
                 'access_mode' => $s->access_mode,
                 'views_count' => $s->views_count,
                 'is_active' => $s->isActiveNow(),
+                'media_kind' => $s->mediaAsset?->media_kind ?? 'image',
+                'playback_url' => $s->mediaAsset !== null
+                    ? $this->mediaPipeline->issueSignedPlaybackUrl($s->mediaAsset, $creator, 'story', $s->public_id)['url']
+                    : null,
                 'expires_at_utc' => $s->expires_at_utc?->toIso8601String(),
                 'archive_until_utc' => $s->archive_until_utc?->toIso8601String(),
             ]);
@@ -231,6 +264,8 @@ class WorkspaceController extends Controller
                 'category_public_id' => $cp?->category?->public_id ?? '',
                 'profile_mode' => $cp?->profile_mode ?? 'free',
                 'message_policy' => $cp?->message_policy ?? 'free_eligible',
+                'paid_message_send_price_minor' => $cp?->paid_message_send_price_minor ?? 500,
+                'paid_send_subscriber_exempt' => (bool) ($cp?->paid_send_subscriber_exempt ?? false),
                 'call_policy' => $cp?->call_policy ?? 'off',
                 'location_label' => $cp?->location_label ?? '',
                 'location_visible' => (bool) ($cp?->location_visible ?? false),
@@ -257,6 +292,8 @@ class WorkspaceController extends Controller
             'bio' => ['nullable', 'string', 'max:1500'],
             'profile_mode' => ['required', 'string', 'in:free,subscription'],
             'message_policy' => ['required', 'string', 'in:off,free_eligible,subscribers_only,paid_sending'],
+            'paid_message_send_price_minor' => ['nullable', 'integer', 'min:100', 'max:50000'],
+            'paid_send_subscriber_exempt' => ['nullable', 'boolean'],
             'call_policy' => ['required', 'string', 'in:off,approved_contacts,subscribers_only'],
             'location_label' => ['nullable', 'string', 'max:80'],
             'location_visible' => ['nullable', 'boolean'],
@@ -699,18 +736,20 @@ class WorkspaceController extends Controller
         ]);
 
         $confirmUrl = url("/settings/email/confirm/{$plainToken}");
-        try {
-            \Illuminate\Support\Facades\Mail::raw(
-                "Confirm your new email address:\n\n{$confirmUrl}",
-                fn ($msg) => $msg->to($validated['new_email'])->subject('Confirm your new email address')
-            );
-            // PRD Section 06: Send security notice to the old email address on email change request
-            \Illuminate\Support\Facades\Mail::raw(
-                "A request was made to change your account email to {$validated['new_email']}. If you did not request this, update your password immediately and revoke active sessions.",
-                fn ($msg) => $msg->to($user->email)->subject('Security notice: Email address change requested')
-            );
-        } catch (\Throwable) {
-        }
+        $engagement = app(\App\Domains\Engagement\Services\NotificationAndSupportService::class);
+        $engagement->sendBrandedEmail($validated['new_email'], 'email_change_notice', [
+            'display_name' => $user->display_name,
+            'message_body' => 'Please confirm your new email address using the link below (expires in 24 hours).',
+            'action_url' => $confirmUrl,
+            'action_label' => 'Confirm New Email Address',
+        ]);
+        // PRD Section 06: Send security notice to the old email address on email change request
+        $engagement->sendBrandedEmail($user->email, 'email_change_notice', [
+            'display_name' => $user->display_name,
+            'message_body' => "A request was made to change your account email to {$validated['new_email']}. If you did not request this, update your password immediately and revoke active sessions.",
+            'action_url' => url('/settings'),
+            'action_label' => 'Review Account Security',
+        ]);
 
         return back()->with('success', 'Confirmation link sent to your new email address.');
     }
@@ -781,5 +820,33 @@ class WorkspaceController extends Controller
                 'Cache-Control' => 'private, no-store, max-age=0',
             ]
         );
+    }
+
+    public function deleteStory(Request $request, string $storyPublicId): RedirectResponse
+    {
+        $story = Story::query()->where('public_id', $storyPublicId)->firstOrFail();
+        $this->storyPublishing->deleteStory($request->user(), $story);
+
+        return back()->with('success', 'Story deleted.');
+    }
+
+    public function recordStoryView(Request $request, string $storyPublicId): \Illuminate\Http\JsonResponse
+    {
+        $story = Story::query()->where('public_id', $storyPublicId)->firstOrFail();
+        $this->storyPublishing->recordUniqueView($story, $request->user());
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function updateComment(Request $request, string $commentPublicId): RedirectResponse
+    {
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'min:1', 'max:1000'],
+        ]);
+
+        $comment = Comment::query()->where('public_id', $commentPublicId)->firstOrFail();
+        $this->socialGraph->editComment($request->user(), $comment, $validated['body']);
+
+        return back()->with('success', 'Comment updated.');
     }
 }

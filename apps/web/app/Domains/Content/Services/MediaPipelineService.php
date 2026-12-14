@@ -30,6 +30,7 @@ final readonly class MediaPipelineService
         'cover' => ['image/jpeg', 'image/png', 'image/webp'],
         'post_video' => ['video/mp4', 'video/quicktime', 'video/webm'],
         'story_video' => ['video/mp4', 'video/quicktime', 'video/webm'],
+        'message_media' => ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'],
         'verification_doc' => ['image/jpeg', 'image/png', 'application/pdf'],
     ];
 
@@ -530,6 +531,7 @@ final readonly class MediaPipelineService
         return match ($purpose) {
             'post_image', 'avatar', 'cover', 'verification_doc' => (int) ($limits['max_image_bytes'] ?? 20 * 1024 * 1024),
             'story_photo' => (int) ($limits['max_story_photo_bytes'] ?? 15 * 1024 * 1024),
+            'message_media' => (int) ($limits['max_image_bytes'] ?? 20 * 1024 * 1024),
             'post_video', 'story_video' => (int) ($limits['max_video_bytes'] ?? 2 * 1024 * 1024 * 1024),
             default => 10 * 1024 * 1024,
         };

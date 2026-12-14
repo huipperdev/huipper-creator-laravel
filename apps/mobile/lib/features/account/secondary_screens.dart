@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../bootstrap/bootstrap_service.dart';
 
@@ -45,6 +46,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     await _load();
   }
 
+  Future<void> _markOneRead(String publicId) async {
+    await ref.read(apiClientProvider).postJson('/notifications/$publicId/read');
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -68,13 +74,28 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, idx) {
                     final n = _items[idx];
+                    final isRead = n['is_read'] == true || n['read_at_utc'] != null;
+                    final pid = n['public_id']?.toString() ?? '';
                     return Card(
                       child: ListTile(
-                        title: Text((n['title'] ?? '') as String),
+                        leading: Icon(
+                          isRead ? Icons.mark_email_read_outlined : Icons.circle,
+                          size: isRead ? 20 : 12,
+                          color: isRead ? null : Theme.of(context).colorScheme.primary,
+                        ),
+                        title: Text(
+                          (n['title'] ?? '') as String,
+                          style: TextStyle(
+                            fontWeight: isRead ? FontWeight.normal : FontWeight.bold,
+                          ),
+                        ),
                         subtitle: Text((n['body'] ?? '') as String),
                         trailing: Chip(
                           label: Text((n['category'] ?? 'system') as String),
                         ),
+                        onTap: !isRead && pid.isNotEmpty
+                            ? () => _markOneRead(pid)
+                            : null,
                       ),
                     );
                   },
@@ -91,15 +112,38 @@ class ReferralsScreen extends ConsumerStatefulWidget {
 }
 
 class _ReferralsScreenState extends ConsumerState<ReferralsScreen> {
+  final _claimCtrl = TextEditingController();
   String _code = '';
   int _attributionsCount = 0;
   int _rewardsCount = 0;
   bool _loading = true;
+  String? _feedback;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _claimCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _claimCode() async {
+    final code = _claimCtrl.text.trim();
+    if (code.length < 4) return;
+    try {
+      await ref.read(apiClientProvider).postJson('/referrals/claim', data: {'code': code});
+      _claimCtrl.clear();
+      if (mounted) {
+        setState(() => _feedback = 'Referral code claimed!');
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _feedback = 'Claim failed: $e');
+    }
   }
 
   Future<void> _load() async {
@@ -157,6 +201,47 @@ class _ReferralsScreenState extends ConsumerState<ReferralsScreen> {
                         const Text(
                           'Share your code. Qualifying purchases within 30 days unlock platform-funded non-cash rewards.',
                         ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _code.isEmpty
+                              ? null
+                              : () async {
+                                  await Clipboard.setData(ClipboardData(text: _code));
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Referral code copied.')),
+                                    );
+                                  }
+                                },
+                          icon: const Icon(Icons.copy, size: 18),
+                          label: const Text('Copy Code'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _claimCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Claim a Friend\'s Referral Code',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton(
+                          onPressed: _claimCode,
+                          child: const Text('Claim Referral Code'),
+                        ),
+                        if (_feedback != null) ...[
+                          const SizedBox(height: 8),
+                          Text(_feedback!),
+                        ],
                       ],
                     ),
                   ),
@@ -191,6 +276,7 @@ class SupportTicketsScreen extends ConsumerStatefulWidget {
 class _SupportTicketsScreenState extends ConsumerState<SupportTicketsScreen> {
   final _subjectCtrl = TextEditingController();
   final _bodyCtrl = TextEditingController();
+  String _category = 'billing';
   List<Map<String, dynamic>> _tickets = const [];
   bool _loading = true;
 
@@ -234,7 +320,7 @@ class _SupportTicketsScreenState extends ConsumerState<SupportTicketsScreen> {
     await ref.read(apiClientProvider).postJson(
       '/support/tickets',
       data: {
-        'category': 'billing',
+        'category': _category,
         'subject': _subjectCtrl.text.trim(),
         'body': _bodyCtrl.text.trim(),
       },
@@ -242,6 +328,33 @@ class _SupportTicketsScreenState extends ConsumerState<SupportTicketsScreen> {
     _subjectCtrl.clear();
     _bodyCtrl.clear();
     await _load();
+  }
+
+  Future<void> _openTicketReplyDialog(String ticketPublicId, String subject) async {
+    final replyCtrl = TextEditingController();
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Reply: $subject'),
+        content: TextField(
+          controller: replyCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Write your reply'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send Reply')),
+        ],
+      ),
+    );
+    if (send == true && replyCtrl.text.trim().isNotEmpty) {
+      await ref.read(apiClientProvider).postJson(
+        '/support/tickets/$ticketPublicId/replies',
+        data: {'body': replyCtrl.text.trim()},
+      );
+      await _load();
+    }
+    replyCtrl.dispose();
   }
 
   @override
@@ -265,6 +378,21 @@ class _SupportTicketsScreenState extends ConsumerState<SupportTicketsScreen> {
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: _category,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: const [
+                      DropdownMenuItem(value: 'billing', child: Text('Billing & Purchases')),
+                      DropdownMenuItem(value: 'account', child: Text('Account & Access')),
+                      DropdownMenuItem(value: 'payouts', child: Text('Creator Payouts')),
+                      DropdownMenuItem(value: 'safety', child: Text('Safety & Abuse')),
+                      DropdownMenuItem(value: 'other', child: Text('Other')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _category = v);
+                    },
+                  ),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: _subjectCtrl,
                     decoration: const InputDecoration(labelText: 'Subject'),
@@ -293,8 +421,12 @@ class _SupportTicketsScreenState extends ConsumerState<SupportTicketsScreen> {
               Card(
                 child: ListTile(
                   title: Text((t['subject'] ?? '') as String),
-                  subtitle: Text((t['category'] ?? 'other') as String),
+                  subtitle: Text('${t['category'] ?? 'other'} • Tap to reply'),
                   trailing: Chip(label: Text((t['status'] ?? 'open') as String)),
+                  onTap: () => _openTicketReplyDialog(
+                    t['public_id']?.toString() ?? '',
+                    t['subject']?.toString() ?? 'Ticket',
+                  ),
                 ),
               ),
         ],

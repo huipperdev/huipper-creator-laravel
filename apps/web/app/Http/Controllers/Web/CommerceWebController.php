@@ -254,6 +254,32 @@ class CommerceWebController extends Controller
         return back()->with('success', 'Masked payout destination saved.');
     }
 
+    public function startConnectOnboarding(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        $validated = $request->validate([
+            'country_code' => ['required', 'string', 'size:2'],
+            'currency' => ['nullable', 'string', 'size:3'],
+        ]);
+
+        /** @var User $creator */
+        $creator = $request->user();
+        $returnUrl = route('creator.earnings');
+        $res = $this->payouts->startConnectOnboarding(
+            creator: $creator,
+            countryCode: $validated['country_code'],
+            returnUrl: $returnUrl,
+            refreshUrl: $returnUrl,
+            currency: $validated['currency'] ?? 'USD',
+        );
+
+        if ($res['mode'] === 'production') {
+            return Inertia::location($res['onboarding_url']);
+        }
+
+        return redirect()->route('creator.earnings')
+            ->with('success', "Stripe Connect Express onboarding verified (sandbox: {$res['destination']->masked_label}).");
+    }
+
     public function requestPayout(Request $request): RedirectResponse
     {
         $validated = $request->validate([

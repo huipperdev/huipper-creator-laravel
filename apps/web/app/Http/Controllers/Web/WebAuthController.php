@@ -162,15 +162,15 @@ class WebAuthController extends Controller
             );
 
             $resetUrl = url("/reset-password/{$plainToken}?email=".urlencode($user->email));
-            try {
-                $brand = $this->brandingService->activeConfiguration();
-                Mail::raw(
-                    "Reset your {$brand->app_name} password using this one-time link (expires in 60 minutes):\n\n{$resetUrl}",
-                    fn ($msg) => $msg->to($user->email)->subject("Reset your {$brand->app_name} password")
-                );
-            } catch (\Throwable) {
-                // Non-enumerating fallback when local SMTP is offline
-            }
+            app(\App\Domains\Engagement\Services\NotificationAndSupportService::class)->sendBrandedEmail(
+                $user->email,
+                'password_reset',
+                [
+                    'display_name' => $user->display_name,
+                    'action_url' => $resetUrl,
+                    'reset_token' => $plainToken,
+                ]
+            );
         }
 
         // Non-enumerating confirmation
@@ -228,14 +228,14 @@ class WebAuthController extends Controller
             ['publicId' => $user->public_id, 'hash' => sha1($user->email_normalized)]
         );
 
-        try {
-            $brand = $this->brandingService->activeConfiguration();
-            Mail::raw(
-                "Verify your {$brand->app_name} email address:\n\n{$verifyUrl}",
-                fn ($msg) => $msg->to($user->email)->subject("Verify your {$brand->app_name} email")
-            );
-        } catch (\Throwable) {
-        }
+        app(\App\Domains\Engagement\Services\NotificationAndSupportService::class)->sendBrandedEmail(
+            $user->email,
+            'email_verification',
+            [
+                'display_name' => $user->display_name,
+                'action_url' => $verifyUrl,
+            ]
+        );
 
         return back()->with('success', "Verification link sent to {$user->email}.");
     }
