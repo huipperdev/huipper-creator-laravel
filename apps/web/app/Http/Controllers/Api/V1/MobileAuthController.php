@@ -290,6 +290,9 @@ class MobileAuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $user->loadMissing(['creatorProfile.avatarMedia', 'creatorProfile.coverMedia']);
+        $cp = $user->creatorProfile;
+        $mediaPipeline = app(\App\Domains\Content\Services\MediaPipelineService::class);
 
         return ApiResponse::success([
             'display_name' => $user->display_name,
@@ -298,6 +301,18 @@ class MobileAuthController extends Controller
             'presence_visible' => (bool) $user->presence_visible,
             'notification_preferences' => $user->notification_preferences ?? [],
             'pending_email' => $user->pending_email,
+            'creator_profile' => $cp !== null ? [
+                'public_id' => $cp->public_id,
+                'headline' => $cp->headline,
+                'bio' => $cp->bio,
+                'profile_mode' => $cp->profile_mode,
+                'message_policy' => $cp->message_policy,
+                'paid_send_subscriber_exempt' => (bool) ($cp->paid_send_subscriber_exempt ?? true),
+                'paid_message_send_price_minor' => $cp->paid_message_send_price_minor,
+                'call_policy' => $cp->call_policy,
+                'avatar_url' => $mediaPipeline->signedProfileAssetUrl($cp->avatarMedia, $user, $user->public_id),
+                'cover_url' => $mediaPipeline->signedProfileAssetUrl($cp->coverMedia, $user, $user->public_id),
+            ] : null,
         ]);
     }
 
@@ -315,14 +330,29 @@ class MobileAuthController extends Controller
             'notification_preferences.messages_push' => ['sometimes', 'boolean'],
             'notification_preferences.commerce_email' => ['sometimes', 'boolean'],
             'notification_preferences.marketing_email' => ['sometimes', 'boolean'],
+            'notification_preferences.messages' => ['sometimes', 'boolean'],
+            'notification_preferences.live_and_calls' => ['sometimes', 'boolean'],
+            'notification_preferences.commerce' => ['sometimes', 'boolean'],
         ]);
 
         /** @var User $user */
         $user = $request->user();
         if (isset($validated['notification_preferences'])) {
+            $incoming = $validated['notification_preferences'];
+            if (array_key_exists('messages', $incoming) && ! array_key_exists('messages_push', $incoming)) {
+                $incoming['messages_push'] = (bool) $incoming['messages'];
+            }
+            if (array_key_exists('live_and_calls', $incoming) && ! array_key_exists('social_push', $incoming)) {
+                $incoming['social_push'] = (bool) $incoming['live_and_calls'];
+            }
+            if (array_key_exists('commerce', $incoming) && ! array_key_exists('commerce_email', $incoming)) {
+                $incoming['commerce_email'] = (bool) $incoming['commerce'];
+            }
+            unset($incoming['messages'], $incoming['live_and_calls'], $incoming['commerce']);
+
             $validated['notification_preferences'] = array_merge(
                 is_array($user->notification_preferences) ? $user->notification_preferences : [],
-                $validated['notification_preferences']
+                $incoming
             );
         }
 

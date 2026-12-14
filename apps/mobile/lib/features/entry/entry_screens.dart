@@ -337,11 +337,29 @@ class _AuthEntryScreenState extends ConsumerState<AuthEntryScreen> {
                             'I confirm that I am 18+ years old.',
                             style: TextStyle(fontSize: 14),
                           ),
+                          subtitle: (authState.fieldErrors['age_confirmed']?.isNotEmpty ?? false)
+                              ? Text(
+                                  authState.fieldErrors['age_confirmed']!.join(' '),
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.error,
+                                    fontSize: 12,
+                                  ),
+                                )
+                              : null,
                         ),
                         CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
                           value: _termsAccepted,
                           onChanged: (v) => setState(() => _termsAccepted = v == true),
+                          subtitle: (authState.fieldErrors['terms_accepted']?.isNotEmpty ?? false)
+                              ? Text(
+                                  authState.fieldErrors['terms_accepted']!.join(' '),
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.error,
+                                    fontSize: 12,
+                                  ),
+                                )
+                              : null,
                           title: Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [

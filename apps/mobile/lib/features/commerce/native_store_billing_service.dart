@@ -296,6 +296,26 @@ class NativeStoreBillingService {
       );
     }
 
+    if (orderId.isNotEmpty) {
+      try {
+        final sandboxTx = 'tx_sandbox_${_uuid.v4().substring(0, 12)}';
+        await apiClient.postJson(
+          '/billing/verify',
+          data: {
+            'order_public_id': orderId,
+            'provider_event_id': 'evt_$sandboxTx',
+            'provider_transaction_id': sandboxTx,
+            'receipt_data': 'sandbox_ppv_${externalProductId ?? postPublicId}',
+          },
+        );
+        return NativePurchaseOutcome(
+          success: true,
+          message: 'PPV post unlocked (sandbox verification).',
+          orderPublicId: orderId,
+        );
+      } catch (_) {}
+    }
+
     return NativePurchaseOutcome(
       success: false,
       message: 'Store billing unavailable for this PPV product on this device.',

@@ -457,7 +457,7 @@ final readonly class SocialGraphService
         $currentlyLive = filter_var($filters['currently_live'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         $query = CreatorProfile::query()
-            ->with(['user', 'category'])
+            ->with(['user', 'category', 'avatarMedia', 'coverMedia'])
             ->whereHas('user', function ($q) use ($excludedIds) {
                 $q->where('primary_role', 'creator')
                     ->where('creator_review_state', 'approved')
@@ -521,6 +521,8 @@ final readonly class SocialGraphService
                 ->all();
         }
 
+        $mediaPipeline = app(\App\Domains\Content\Services\MediaPipelineService::class);
+
         return $query
             ->orderByDesc('is_featured')
             ->orderByDesc('followers_count')
@@ -533,6 +535,8 @@ final readonly class SocialGraphService
                 'username' => $cp->user->username,
                 'headline' => $cp->headline,
                 'bio' => $cp->bio,
+                'avatar_url' => $mediaPipeline->signedProfileAssetUrl($cp->avatarMedia, $viewer, $cp->user->public_id),
+                'cover_url' => $mediaPipeline->signedProfileAssetUrl($cp->coverMedia, $viewer, $cp->user->public_id),
                 'profile_mode' => $cp->profile_mode,
                 'is_currently_live' => isset($liveCreatorIds[$cp->user_id]),
                 'is_verified_badge' => $cp->is_verified_badge,

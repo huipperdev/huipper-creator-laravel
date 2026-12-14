@@ -10,6 +10,8 @@ interface FeaturedCreator {
     display_name: string;
     username: string;
     headline?: string | null;
+    avatar_url?: string | null;
+    cover_url?: string | null;
     followers_count?: number;
     posts_count?: number;
     is_currently_live?: boolean;
@@ -256,7 +258,8 @@ export default function Home({ featuredCreators }: { featuredCreators: FeaturedC
                     ) : (
                         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                             {featuredCreators.map((creator) => {
-                                const coverSrc = resolveCreatorCover(creator.username);
+                                const coverSrc = resolveCreatorCover(creator.username, creator.cover_url);
+                                const avatarSrc = creator.avatar_url || coverSrc;
                                 return (
                                     <article key={creator.public_id} className="cp-card cp-card-lift overflow-hidden flex flex-col justify-between">
                                         <div>
@@ -289,7 +292,7 @@ export default function Home({ featuredCreators }: { featuredCreators: FeaturedC
                                             <div className="px-5 pb-4">
                                                 <div className="-mt-9 relative z-10 flex items-end justify-between gap-2">
                                                     <img
-                                                        src={coverSrc}
+                                                        src={avatarSrc}
                                                         alt={creator.display_name}
                                                         className="h-16 w-16 rounded-full object-cover border-4"
                                                         style={{ borderColor: 'var(--cp-surface-elevated)' }}

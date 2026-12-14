@@ -3,18 +3,24 @@ class FeedCreatorSummary {
     required this.publicId,
     required this.displayName,
     required this.username,
+    this.avatarUrl,
+    this.coverUrl,
     this.isVerifiedBadge = false,
   });
 
   final String publicId;
   final String displayName;
   final String username;
+  final String? avatarUrl;
+  final String? coverUrl;
   final bool isVerifiedBadge;
 
   factory FeedCreatorSummary.fromJson(Map<String, dynamic> json) => FeedCreatorSummary(
         publicId: json['public_id']?.toString() ?? '',
         displayName: json['display_name']?.toString() ?? '',
         username: json['username']?.toString() ?? '',
+        avatarUrl: json['avatar_url']?.toString(),
+        coverUrl: json['cover_url']?.toString(),
         isVerifiedBadge: json['is_verified_badge'] == true,
       );
 }
@@ -55,6 +61,7 @@ class FeedPost {
     this.teaserText,
     this.caption,
     this.ppvFormatted,
+    this.ppvExternalProductId,
   });
 
   final String publicId;
@@ -64,6 +71,7 @@ class FeedPost {
   final String? teaserText;
   final String? caption;
   final String? ppvFormatted;
+  final String? ppvExternalProductId;
   final FeedCreatorSummary creator;
   final int likesCount;
   final int commentsCount;
@@ -84,6 +92,7 @@ class FeedPost {
         teaserText: teaserText,
         caption: caption,
         ppvFormatted: ppvFormatted,
+        ppvExternalProductId: ppvExternalProductId,
         creator: creator,
         likesCount: likesCount ?? this.likesCount,
         commentsCount: commentsCount,
@@ -106,6 +115,7 @@ class FeedPost {
       teaserText: json['teaser_text']?.toString(),
       caption: json['caption']?.toString(),
       ppvFormatted: ppv?['formatted']?.toString(),
+      ppvExternalProductId: json['ppv_external_product_id']?.toString(),
       creator: FeedCreatorSummary.fromJson(
         (json['creator'] as Map<String, dynamic>?) ?? const {},
       ),

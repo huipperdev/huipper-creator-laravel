@@ -25,6 +25,8 @@ interface SuggestedCreator {
     display_name: string;
     username: string;
     headline?: string | null;
+    avatar_url?: string | null;
+    cover_url?: string | null;
     is_currently_live?: boolean;
     is_verified_badge?: boolean;
     is_following?: boolean;
@@ -312,7 +314,8 @@ export default function Feed({
                         ) : (
                             <div className="space-y-3">
                                 {suggestedCreators.map((creator) => {
-                                    const cover = resolveCreatorCover(creator.username);
+                                    const cover = resolveCreatorCover(creator.username, creator.cover_url);
+                                    const avatar = creator.avatar_url || cover;
                                     return (
                                         <Link
                                             key={creator.public_id}
@@ -348,7 +351,7 @@ export default function Feed({
                                             <div className="px-3 pb-3 flex items-center justify-between gap-2 -mt-5 relative z-10">
                                                 <div className="flex items-center gap-2.5 min-w-0">
                                                     <img
-                                                        src={cover}
+                                                        src={avatar}
                                                         alt={creator.display_name}
                                                         className="h-11 w-11 shrink-0 rounded-full object-cover border-2"
                                                         style={{ borderColor: 'var(--cp-surface-elevated)' }}

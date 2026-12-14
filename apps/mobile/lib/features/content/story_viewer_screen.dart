@@ -34,7 +34,7 @@ class StoryViewerScreen extends StatefulWidget {
   final List<StorySlideItem> stories;
   final int initialIndex;
   final ValueChanged<String>? onStoryViewed;
-  final Future<void> Function(String storyPublicId, String body)? onStoryReply;
+  final Future<dynamic> Function(String storyPublicId, String body)? onStoryReply;
 
   @override
   State<StoryViewerScreen> createState() => _StoryViewerScreenState();
@@ -138,11 +138,18 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> {
       _sendingReply = true;
     });
     try {
-      await widget.onStoryReply!(widget.stories[_currentIndex].publicId, text);
+      final res = await widget.onStoryReply!(widget.stories[_currentIndex].publicId, text);
       _replyCtrl.clear();
+      final paymentRequired = res is Map && res['payment_required'] == true;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Reply sent to creator DM.')),
+          SnackBar(
+            content: Text(
+              paymentRequired
+                  ? 'Paid send required for this creator — continue in Messages.'
+                  : 'Reply sent to creator DM.',
+            ),
+          ),
         );
       }
     } finally {
@@ -286,6 +293,12 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> {
                           child: TextField(
                             controller: _replyCtrl,
                             onTap: () => setState(() => _paused = true),
+                            onTapOutside: (_) {
+                              FocusScope.of(context).unfocus();
+                              if (!_sendingReply && mounted) {
+                                setState(() => _paused = false);
+                              }
+                            },
                             decoration: InputDecoration(
                               hintText: 'Reply to @${story.creatorUsername}...',
                               isDense: true,

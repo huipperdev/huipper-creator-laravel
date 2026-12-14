@@ -12,6 +12,8 @@ export interface SerializedPost {
     is_unlocked: boolean;
     lock_reason: string | null;
     ppv_price: { amount_minor: number; currency: string; formatted: string } | null;
+    ppv_external_product_id?: string | null;
+    watermark?: { enabled: boolean; label: string; opacity: number; position: string } | null;
     teaser_text: string | null;
     caption: string | null;
     tags: string[];
@@ -20,6 +22,8 @@ export interface SerializedPost {
         public_id: string;
         display_name: string;
         username: string;
+        avatar_url?: string | null;
+        cover_url?: string | null;
         is_verified_badge: boolean;
     };
     media_summary: { total_count: number; image_count: number; video_count: number };
@@ -76,14 +80,15 @@ export function PostCard({
         );
     };
 
-    const coverBackdrop = resolveCreatorCover(post.creator.username);
+    const coverBackdrop = resolveCreatorCover(post.creator.username, post.creator.cover_url);
+    const avatarSrc = post.creator.avatar_url || coverBackdrop;
 
     return (
         <article className="cp-card overflow-hidden">
             <header className="flex items-center justify-between gap-3 px-5 pt-5 pb-3">
                 <Link href={`/c/${post.creator.username}`} className="flex items-center gap-3 min-w-0">
                     <img
-                        src={coverBackdrop}
+                        src={avatarSrc}
                         alt={post.creator.display_name}
                         className="h-10 w-10 shrink-0 rounded-full object-cover border"
                         style={{ borderColor: 'var(--cp-border)' }}
@@ -110,28 +115,40 @@ export function PostCard({
                         {post.caption && <p className="text-sm leading-relaxed whitespace-pre-line">{post.caption}</p>}
                         {post.media.length > 0 && (
                             <div className={`grid gap-2 ${post.media.length > 1 ? 'sm:grid-cols-2' : ''}`}>
-                                {post.media.map((m) =>
-                                    m.media_kind === 'video' ? (
-                                        <video
-                                            key={m.public_id}
-                                            src={m.playback_url}
-                                            controls
-                                            muted
-                                            playsInline
-                                            className="w-full rounded-[12px] border"
-                                            style={{ borderColor: 'var(--cp-border)' }}
-                                        />
-                                    ) : (
-                                        <img
-                                            key={m.public_id}
-                                            src={m.playback_url}
-                                            alt={m.alt_text ?? 'Creator post media'}
-                                            loading="lazy"
-                                            className="w-full rounded-[12px] border object-cover max-h-[420px] transition-transform duration-300 hover:scale-[1.01]"
-                                            style={{ borderColor: 'var(--cp-border)' }}
-                                        />
-                                    )
-                                )}
+                                {post.media.map((m) => (
+                                    <div key={m.public_id} className="relative overflow-hidden rounded-[12px]">
+                                        {m.media_kind === 'video' ? (
+                                            <video
+                                                src={m.playback_url}
+                                                controls
+                                                muted
+                                                playsInline
+                                                className="w-full rounded-[12px] border"
+                                                style={{ borderColor: 'var(--cp-border)' }}
+                                            />
+                                        ) : (
+                                            <img
+                                                src={m.playback_url}
+                                                alt={m.alt_text ?? 'Creator post media'}
+                                                loading="lazy"
+                                                className="w-full rounded-[12px] border object-cover max-h-[420px] transition-transform duration-300 hover:scale-[1.01]"
+                                                style={{ borderColor: 'var(--cp-border)' }}
+                                            />
+                                        )}
+                                        {post.watermark?.enabled && (
+                                            <span
+                                                className="pointer-events-none select-none absolute bottom-2.5 right-3 cp-mono text-[11px] font-medium"
+                                                style={{
+                                                    color: 'var(--cp-on-primary)',
+                                                    opacity: Math.max(0.15, Math.min(0.65, post.watermark.opacity ?? 0.25)),
+                                                    textShadow: '0 1px 2px rgba(0,0,0,0.65)',
+                                                }}
+                                            >
+                                                {post.watermark.label}
+                                            </span>
+                                        )}
+                                    </div>
+                                ))}
                             </div>
                         )}
                     </>

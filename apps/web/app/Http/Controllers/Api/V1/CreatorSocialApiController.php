@@ -64,7 +64,7 @@ class CreatorSocialApiController extends Controller
         $norm = strtolower(trim($usernameOrPublicId));
 
         $creator = User::query()
-            ->with('creatorProfile.category')
+            ->with(['creatorProfile.category', 'creatorProfile.avatarMedia', 'creatorProfile.coverMedia'])
             ->where(function ($q) use ($norm, $usernameOrPublicId) {
                 $q->where('username_normalized', $norm)
                     ->orWhere('public_id', $usernameOrPublicId);
@@ -77,7 +77,7 @@ class CreatorSocialApiController extends Controller
                 ->where('old_username_normalized', $norm)
                 ->value('user_id');
             if ($redirectUserId !== null) {
-                $creator = User::query()->with('creatorProfile.category')->find($redirectUserId);
+                $creator = User::query()->with(['creatorProfile.category', 'creatorProfile.avatarMedia', 'creatorProfile.coverMedia'])->find($redirectUserId);
                 $redirectedFrom = $usernameOrPublicId;
             }
         }
@@ -113,6 +113,10 @@ class CreatorSocialApiController extends Controller
 
         $cp = $creator->creatorProfile;
 
+        $mediaPipeline = app(\App\Domains\Content\Services\MediaPipelineService::class);
+        $avatarUrl = $mediaPipeline->signedProfileAssetUrl($cp?->avatarMedia, $viewer, $creator->public_id);
+        $coverUrl = $mediaPipeline->signedProfileAssetUrl($cp?->coverMedia, $viewer, $creator->public_id);
+
         return ApiResponse::success([
             'redirected_from' => $redirectedFrom,
             'canonical_username' => $creator->username,
@@ -122,6 +126,8 @@ class CreatorSocialApiController extends Controller
                 'username' => $creator->username,
                 'headline' => $cp?->headline,
                 'bio' => $cp?->bio,
+                'avatar_url' => $avatarUrl,
+                'cover_url' => $coverUrl,
                 'profile_mode' => $cp?->profile_mode ?? 'free',
                 'is_verified_badge' => (bool) ($cp?->is_verified_badge ?? false),
                 'external_links' => $cp?->external_links ?? [],
@@ -183,6 +189,8 @@ class CreatorSocialApiController extends Controller
             'location_visible' => ['sometimes', 'boolean'],
             'profile_mode' => ['sometimes', 'string', 'in:free,subscription'],
             'message_policy' => ['sometimes', 'string', 'in:off,free_eligible,subscribers_only,paid_sending'],
+            'paid_send_subscriber_exempt' => ['sometimes', 'boolean'],
+            'paid_message_send_price_minor' => ['nullable', 'integer', 'min:100', 'max:50000'],
             'call_policy' => ['sometimes', 'string', 'in:off,approved_contacts,subscribers_only'],
         ]);
 

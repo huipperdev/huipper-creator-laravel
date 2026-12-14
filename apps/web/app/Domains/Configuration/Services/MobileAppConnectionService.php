@@ -305,6 +305,15 @@ final readonly class MobileAppConnectionService
                     'account_deletion_url' => $baseUrl.'/account-deletion',
                 ],
                 'capabilities' => $activeClient->feature_flags ?? $this->defaultFeatureFlags(),
+                'realtime' => [
+                    'websocket_origin' => sprintf(
+                        '%s://%s:%s/app/%s',
+                        env('REVERB_SCHEME', 'http') === 'https' ? 'wss' : 'ws',
+                        (string) env('REVERB_HOST', parse_url($baseUrl, PHP_URL_HOST) ?: '127.0.0.1'),
+                        (string) env('REVERB_PORT', '8080'),
+                        (string) env('REVERB_APP_KEY', 'huipper-local-key'),
+                    ),
+                ],
                 'upload_limits' => $uploadLimits,
                 'app_versions' => [
                     'min_android_build' => $activeClient->min_android_build,

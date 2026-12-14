@@ -135,7 +135,7 @@ class _ReferralsScreenState extends ConsumerState<ReferralsScreen> {
     final code = _claimCtrl.text.trim();
     if (code.length < 4) return;
     try {
-      await ref.read(apiClientProvider).postJson('/referrals/claim', data: {'code': code});
+      await ref.read(apiClientProvider).postJson('/referrals/claim', data: {'referral_code': code});
       _claimCtrl.clear();
       if (mounted) {
         setState(() => _feedback = 'Referral code claimed!');
@@ -332,14 +332,62 @@ class _SupportTicketsScreenState extends ConsumerState<SupportTicketsScreen> {
 
   Future<void> _openTicketReplyDialog(String ticketPublicId, String subject) async {
     final replyCtrl = TextEditingController();
+    List<Map<String, dynamic>> threadMessages = const [];
+    try {
+      final detailRes = await ref.read(apiClientProvider).getJson('/support/tickets/$ticketPublicId');
+      final rawMsgs = ((detailRes.data?['data'] as Map<String, dynamic>?)?['messages'] as List?) ?? const [];
+      threadMessages = rawMsgs.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {}
+    if (!mounted) {
+      replyCtrl.dispose();
+      return;
+    }
     final send = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Reply: $subject'),
-        content: TextField(
-          controller: replyCtrl,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Write your reply'),
+        title: Text('Ticket: $subject'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (threadMessages.isNotEmpty) ...[
+                  for (final m in threadMessages)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (m['sender_role'] ?? m['sender_username'] ?? 'User').toString(),
+                                style: Theme.of(ctx).textTheme.labelSmall,
+                              ),
+                              const SizedBox(height: 2),
+                              Text((m['body'] ?? '').toString()),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  const Divider(),
+                ],
+                TextField(
+                  controller: replyCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Write your reply'),
+                ),
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -384,8 +432,9 @@ class _SupportTicketsScreenState extends ConsumerState<SupportTicketsScreen> {
                     items: const [
                       DropdownMenuItem(value: 'billing', child: Text('Billing & Purchases')),
                       DropdownMenuItem(value: 'account', child: Text('Account & Access')),
-                      DropdownMenuItem(value: 'payouts', child: Text('Creator Payouts')),
+                      DropdownMenuItem(value: 'messaging_refund', child: Text('Messaging & Refunds')),
                       DropdownMenuItem(value: 'safety', child: Text('Safety & Abuse')),
+                      DropdownMenuItem(value: 'technical', child: Text('Technical Issue')),
                       DropdownMenuItem(value: 'other', child: Text('Other')),
                     ],
                     onChanged: (v) {
@@ -471,8 +520,14 @@ class _CreatorEarningsScreenState extends ConsumerState<CreatorEarningsScreen> {
     }
   }
 
-  String _fmt(dynamic minor) {
-    final v = (minor as num?)?.toInt() ?? 0;
+  String _fmtMoney(dynamic field, dynamic legacyMinor) {
+    if (field is Map<String, dynamic>) {
+      final formatted = field['formatted']?.toString();
+      if (formatted != null && formatted.isNotEmpty) return formatted;
+      final minor = (field['amount_minor'] as num?)?.toInt() ?? 0;
+      return '\$${(minor / 100).toStringAsFixed(2)}';
+    }
+    final v = (legacyMinor as num?)?.toInt() ?? 0;
     return '\$${(v / 100).toStringAsFixed(2)}';
   }
 
@@ -489,7 +544,7 @@ class _CreatorEarningsScreenState extends ConsumerState<CreatorEarningsScreen> {
                   child: ListTile(
                     title: const Text('Available Balance'),
                     trailing: Text(
-                      _fmt(_summary['available_minor']),
+                      _fmtMoney(_summary['available_balance'], _summary['available_minor']),
                       style: Theme.of(context)
                           .textTheme
                           .titleMedium
@@ -500,13 +555,33 @@ class _CreatorEarningsScreenState extends ConsumerState<CreatorEarningsScreen> {
                 Card(
                   child: ListTile(
                     title: const Text('Pending Settlement'),
-                    trailing: Text(_fmt(_summary['pending_minor'])),
+                    trailing: Text(
+                      _fmtMoney(_summary['pending_earnings'], _summary['pending_minor']),
+                    ),
                   ),
                 ),
                 Card(
                   child: ListTile(
                     title: const Text('Reserve / Hold'),
-                    trailing: Text(_fmt(_summary['reserve_minor'])),
+                    trailing: Text(
+                      _fmtMoney(_summary['dispute_reserve'], _summary['reserve_minor']),
+                    ),
+                  ),
+                ),
+                Card(
+                  child: ListTile(
+                    title: const Text('Gross Sales'),
+                    trailing: Text(
+                      _fmtMoney(_summary['gross_sales'], null),
+                    ),
+                  ),
+                ),
+                Card(
+                  child: ListTile(
+                    title: const Text('Total Paid Out'),
+                    trailing: Text(
+                      _fmtMoney(_summary['paid_out_total'], null),
+                    ),
                   ),
                 ),
               ],

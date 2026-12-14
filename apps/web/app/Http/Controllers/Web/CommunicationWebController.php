@@ -200,12 +200,33 @@ class CommunicationWebController extends Controller
             ->with('success', $res['mode'] === 'payment_required' ? 'Paid send required for this creator — continue in Messages.' : 'Story reply delivered.');
     }
 
-    public function unlockWebLockedMessage(Request $request, string $messagePublicId): RedirectResponse
+    public function unlockWebLockedMessage(Request $request, string $messagePublicId): RedirectResponse|\Symfony\Component\HttpFoundation\Response
     {
         $message = Message::query()->where('public_id', $messagePublicId)->firstOrFail();
         $conversation = $message->conversation()->firstOrFail();
 
-        $checkout = $this->messaging->createLockedMessageUnlockCheckout($request->user(), $message, 'sandbox_web', 'web');
+        $stripeAdapter = app(\App\Domains\Commerce\Adapters\StripeConnectAdapter::class);
+        $stripeCreds = $stripeAdapter->resolveCredentials();
+        $useLiveStripe = $stripeCreds['mode'] === 'production' && ! empty($stripeCreds['secret_key']);
+
+        $checkout = $this->messaging->createLockedMessageUnlockCheckout(
+            $request->user(),
+            $message,
+            $useLiveStripe ? 'stripe_connect' : 'sandbox_web',
+            'web',
+        );
+
+        if ($useLiveStripe) {
+            $returnUrl = route('app.checkout.return', ['orderPublicId' => $checkout['order']->public_id]);
+            $session = $stripeAdapter->createCheckoutSession(
+                $checkout['order'],
+                $returnUrl.'?state=success',
+                $returnUrl.'?state=canceled',
+            );
+
+            return Inertia::location($session['checkout_url']);
+        }
+
         $paidOrder = $this->commerce->recordVerifiedPayment(
             order: $checkout['order'],
             providerEventId: 'evt_web_msg_'.Str::ulid(),
@@ -216,7 +237,7 @@ class CommunicationWebController extends Controller
         return redirect()->route('app.messages', ['c' => $conversation->public_id])->with('success', 'Locked message unlocked.');
     }
 
-    public function paidSendWebMessage(Request $request, string $conversationPublicId): RedirectResponse
+    public function paidSendWebMessage(Request $request, string $conversationPublicId): RedirectResponse|\Symfony\Component\HttpFoundation\Response
     {
         $data = $request->validate([
             'body' => ['required', 'string', 'max:2000'],
@@ -224,6 +245,11 @@ class CommunicationWebController extends Controller
         ]);
 
         $conversation = Conversation::query()->where('public_id', $conversationPublicId)->firstOrFail();
+
+        $stripeAdapter = app(\App\Domains\Commerce\Adapters\StripeConnectAdapter::class);
+        $stripeCreds = $stripeAdapter->resolveCredentials();
+        $useLiveStripe = $stripeCreds['mode'] === 'production' && ! empty($stripeCreds['secret_key']);
+
         $checkout = $this->messaging->createPaidFanMessageCheckout(
             fan: $request->user(),
             conversation: $conversation,
@@ -231,9 +257,20 @@ class CommunicationWebController extends Controller
                 'body' => $data['body'],
                 'non_guaranteed_reply_acknowledged' => true,
             ],
-            provider: 'sandbox_web',
+            provider: $useLiveStripe ? 'stripe_connect' : 'sandbox_web',
             channel: 'web',
         );
+
+        if ($useLiveStripe) {
+            $returnUrl = route('app.checkout.return', ['orderPublicId' => $checkout['order']->public_id]);
+            $session = $stripeAdapter->createCheckoutSession(
+                $checkout['order'],
+                $returnUrl.'?state=success',
+                $returnUrl.'?state=canceled',
+            );
+
+            return Inertia::location($session['checkout_url']);
+        }
 
         $paidOrder = $this->commerce->recordVerifiedPayment(
             order: $checkout['order'],

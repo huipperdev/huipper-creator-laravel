@@ -128,7 +128,7 @@ class _MobileRtcStageScreenState extends ConsumerState<MobileRtcStageScreen> {
         channels: channels,
         authorizer: (socketId, channelName) async {
           final res = await api.postJson(
-            '/../broadcasting/auth',
+            '/broadcasting/auth',
             data: {'socket_id': socketId, 'channel_name': channelName},
           );
           return res['auth']?.toString();
@@ -152,7 +152,19 @@ class _MobileRtcStageScreenState extends ConsumerState<MobileRtcStageScreen> {
         } else if (event.eventName.contains('call_video_upgrade_requested') &&
             widget.callPublicId != null) {
           _showIncomingVideoUpgradeDialog();
-        } else if (event.eventName.contains('live_kicked') ||
+        } else if (event.eventName.contains('call_video_upgrade_responded') &&
+            widget.callPublicId != null) {
+          final accepted = event.data['payload']?['accepted'] == true || event.data['accepted'] == true;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(accepted ? 'Switched to video call.' : 'Video upgrade declined.')),
+          );
+        } else if (event.eventName.contains('call_accepted') && widget.callPublicId != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Call accepted and connected.')),
+          );
+        } else if (event.eventName.contains('call_declined') ||
+            event.eventName.contains('call_ended') ||
+            event.eventName.contains('live_kicked') ||
             event.eventName.contains('live_terminated')) {
           Navigator.of(context).maybePop();
         }

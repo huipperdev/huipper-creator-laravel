@@ -32,7 +32,7 @@ class ContentApiController extends Controller
     public function initiateUpload(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'purpose' => ['required', 'string', 'in:post_image,post_video,story_photo,story_video,avatar,cover,verification_doc'],
+            'purpose' => ['required', 'string', 'in:post_image,post_video,story_photo,story_video,avatar,cover,verification_doc,message_media'],
             'original_filename' => ['required', 'string', 'max:255'],
             'declared_mime' => ['required', 'string', 'max:100'],
             'byte_size' => ['required', 'integer', 'min:1'],

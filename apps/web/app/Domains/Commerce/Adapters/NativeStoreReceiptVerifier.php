@@ -98,9 +98,17 @@ final class NativeStoreReceiptVerifier
         ) {
             $pkg = (string) $secrets['package_name'];
             $token = $receiptData !== '' ? $receiptData : $txId;
+            $endpoint = $order->product_type === 'subscription'
+                ? "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{$pkg}/purchases/subscriptionsv2/tokens/{$token}"
+                : sprintf(
+                    'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/%s/purchases/products/%s/tokens/%s',
+                    $pkg,
+                    rawurlencode((string) ($order->metadata['external_product_id'] ?? $order->product_type)),
+                    rawurlencode($token),
+                );
             $res = Http::timeout(10)
                 ->withToken((string) $secrets['access_token'])
-                ->get("https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{$pkg}/purchases/subscriptionsv2/tokens/{$token}");
+                ->get($endpoint);
 
             if (! $res->successful()) {
                 throw new RuntimeException('INVALID_STORE_RECEIPT: Google Play Billing API rejected purchase token.');

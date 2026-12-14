@@ -24,7 +24,7 @@ class ChatMessageAttachment {
 
   factory ChatMessageAttachment.fromJson(Map<String, dynamic> json) =>
       ChatMessageAttachment(
-        mediaPublicId: json['media_public_id']?.toString() ?? '',
+        mediaPublicId: (json['public_id'] ?? json['media_public_id'])?.toString() ?? '',
         mediaKind: json['media_kind']?.toString() ?? 'image',
         playbackUrl: json['playback_url']?.toString() ?? '',
       );
@@ -128,7 +128,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         channels: ['private-user.$userId'],
         authorizer: (socketId, channelName) async {
           final res = await api.postJson(
-            '/../broadcasting/auth',
+            '/broadcasting/auth',
             data: {'socket_id': socketId, 'channel_name': channelName},
           );
           return res['auth']?.toString();
@@ -238,12 +238,15 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     try {
       final api = ref.read(apiClientProvider);
       if (_paidSendMode) {
+        final billing = ref.read(nativeStoreBillingServiceProvider);
         await api.postJson(
           '/conversations/${widget.conversation.publicId}/paid-send',
           data: {
             'body': body,
             'client_message_uuid': _uuid.v4(),
             'non_guaranteed_reply_acknowledged': true,
+            'provider': billing.currentStore,
+            'auto_settle_sandbox': true,
           },
         );
       } else {

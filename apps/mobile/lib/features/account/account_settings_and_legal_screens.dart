@@ -167,9 +167,9 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
       setState(() {
         _displayNameCtrl.text = data['display_name']?.toString() ?? '';
         _themePref = data['theme_preference']?.toString() ?? 'system';
-        _notifyMessages = prefs['messages'] != false;
-        _notifyLiveCalls = prefs['live_and_calls'] != false;
-        _notifyCommerce = prefs['commerce'] != false;
+        _notifyMessages = (prefs['messages_push'] ?? prefs['messages']) != false;
+        _notifyLiveCalls = (prefs['social_push'] ?? prefs['live_and_calls']) != false;
+        _notifyCommerce = (prefs['commerce_email'] ?? prefs['commerce']) != false;
         _notifyMarketing = prefs['marketing_email'] == true;
         _blockedUsers = ((safety['blocked_users'] as List?) ?? const [])
             .whereType<Map<String, dynamic>>()
@@ -248,9 +248,9 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
           'display_name': _displayNameCtrl.text.trim(),
           'theme_preference': _themePref,
           'notification_preferences': {
-            'messages': _notifyMessages,
-            'live_and_calls': _notifyLiveCalls,
-            'commerce': _notifyCommerce,
+            'messages_push': _notifyMessages,
+            'social_push': _notifyLiveCalls,
+            'commerce_email': _notifyCommerce,
             'marketing_email': _notifyMarketing,
           },
         },

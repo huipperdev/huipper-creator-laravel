@@ -46,18 +46,28 @@ interface StudioStory {
     archive_until_utc: string | null;
 }
 
+interface CohortAnalytics {
+    active_subscribers: number;
+    canceling_at_period_end: number;
+    new_subscribers_30d: number;
+    gross_revenue_30d_formatted: string;
+    retention_rate_percent: number;
+}
+
 export default function Studio({
     profile,
     posts = [],
     stories = [],
     readyAssets = [],
     categories = [],
+    cohortAnalytics = null,
 }: {
     profile: StudioProfile;
     posts?: SerializedPost[];
     stories?: StudioStory[];
     readyAssets?: ReadyAsset[];
     categories?: Array<{ public_id: string; name: string }>;
+    cohortAnalytics?: CohortAnalytics | null;
 }) {
     const [tab, setTab] = useState<'compose' | 'stories' | 'profile'>('compose');
     const [cropTarget, setCropTarget] = useState<{ file: File; aspect: 'square' | 'cover' } | null>(null);
@@ -187,6 +197,36 @@ export default function Studio({
                         </Button>
                     </div>
                 </section>
+
+                {cohortAnalytics && (
+                    <section className="cp-card cp-density-pad space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <p className="cp-mono text-[11px] cp-text-muted">CREATOR ANALYTICS PRO</p>
+                                <h3 className="text-sm font-semibold">30-Day Retention & Subscriber Health</h3>
+                            </div>
+                            <StatusChip label={`${cohortAnalytics.retention_rate_percent}% Retention`} tone="success" />
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-4 text-sm">
+                            <div className="cp-card-subtle p-3.5">
+                                <p className="text-xs cp-text-muted">Active Subscribers</p>
+                                <p className="cp-mono text-lg font-medium mt-0.5">{cohortAnalytics.active_subscribers}</p>
+                            </div>
+                            <div className="cp-card-subtle p-3.5">
+                                <p className="text-xs cp-text-muted">New (30d)</p>
+                                <p className="cp-mono text-lg font-medium mt-0.5">{cohortAnalytics.new_subscribers_30d}</p>
+                            </div>
+                            <div className="cp-card-subtle p-3.5">
+                                <p className="text-xs cp-text-muted">Canceling</p>
+                                <p className="cp-mono text-lg font-medium mt-0.5">{cohortAnalytics.canceling_at_period_end}</p>
+                            </div>
+                            <div className="cp-card-subtle p-3.5">
+                                <p className="text-xs cp-text-muted">30d Gross Sales</p>
+                                <p className="cp-mono text-lg font-medium mt-0.5">{cohortAnalytics.gross_revenue_30d_formatted}</p>
+                            </div>
+                        </div>
+                    </section>
+                )}
 
                 {tab === 'compose' && (
                     <div className="space-y-6">

@@ -122,7 +122,12 @@ final class PluginRuntimeRegistry
         $t = $this->activeTheme();
         $font = str_replace([';', '{', '}', '<', '>'], '', $t['font_family']);
         $radius = preg_match('/^\d{1,2}px$/', $t['border_radius']) ? $t['border_radius'] : '12px';
+        [$cardPad, $sectionGap] = match ($t['layout_density']) {
+            'compact' => ['1rem', '0.875rem'],
+            'spacious' => ['1.5rem', '1.5rem'],
+            default => ['1.25rem', '1.25rem'],
+        };
 
-        return ":root { --cp-font-family: {$font}; --cp-radius: {$radius}; }";
+        return ":root { --cp-font-family: {$font}; --cp-radius: {$radius}; --cp-density-card-pad: {$cardPad}; --cp-density-gap: {$sectionGap}; }";
     }
 }

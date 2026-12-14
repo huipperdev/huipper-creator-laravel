@@ -212,6 +212,11 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function toSessionPayload(): array
     {
+        $cp = $this->creatorProfile;
+        $mediaPipeline = app(\App\Domains\Content\Services\MediaPipelineService::class);
+        $avatarUrl = $mediaPipeline->signedProfileAssetUrl($cp?->avatarMedia, $this, $this->public_id);
+        $coverUrl = $mediaPipeline->signedProfileAssetUrl($cp?->coverMedia, $this, $this->public_id);
+
         return [
             'public_id' => $this->public_id,
             'display_name' => $this->display_name,
@@ -230,6 +235,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'theme_preference' => $this->theme_preference,
             'locale' => $this->locale,
             'presence_visible' => (bool) $this->presence_visible,
+            'avatar_url' => $avatarUrl,
+            'cover_url' => $coverUrl,
         ];
     }
 }

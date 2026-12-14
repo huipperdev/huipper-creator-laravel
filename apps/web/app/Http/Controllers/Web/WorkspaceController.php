@@ -257,6 +257,37 @@ class WorkspaceController extends Controller
             ->orderBy('sort_order')
             ->get(['public_id', 'name', 'slug']);
 
+        $cohortAnalytics = null;
+        if (app(\App\Domains\Operations\Services\PluginRuntimeRegistry::class)->isEnabled('creator-analytics-pro', false)) {
+            $activeSubs = DB::table('subscriptions')
+                ->where('creator_user_id', $creator->id)
+                ->whereIn('status', ['active', 'canceled_at_period_end'])
+                ->count();
+            $cancelingSubs = DB::table('subscriptions')
+                ->where('creator_user_id', $creator->id)
+                ->where('cancel_at_period_end', true)
+                ->count();
+            $newSubs30d = DB::table('subscriptions')
+                ->where('creator_user_id', $creator->id)
+                ->where('created_at', '>=', now()->utc()->subDays(30))
+                ->count();
+            $revenue30dMinor = (int) DB::table('orders')
+                ->where('creator_user_id', $creator->id)
+                ->where('status', 'paid')
+                ->where('paid_at_utc', '>=', now()->utc()->subDays(30))
+                ->sum('gross_amount_minor');
+
+            $cohortAnalytics = [
+                'active_subscribers' => $activeSubs,
+                'canceling_at_period_end' => $cancelingSubs,
+                'new_subscribers_30d' => $newSubs30d,
+                'gross_revenue_30d_formatted' => (new \App\Support\Money\Money($revenue30dMinor, 'USD'))->formatted(),
+                'retention_rate_percent' => $activeSubs > 0
+                    ? (int) round((($activeSubs - $cancelingSubs) / $activeSubs) * 100)
+                    : 100,
+            ];
+        }
+
         return Inertia::render('Workspace/Studio', [
             'profile' => [
                 'display_name' => $creator->display_name,
@@ -281,6 +312,7 @@ class WorkspaceController extends Controller
             'stories' => $stories,
             'readyAssets' => $readyAssets,
             'categories' => $categories,
+            'cohortAnalytics' => $cohortAnalytics,
         ]);
     }
 

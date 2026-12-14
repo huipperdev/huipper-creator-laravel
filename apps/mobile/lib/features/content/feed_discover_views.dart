@@ -369,7 +369,10 @@ class _FollowingFeedViewState extends ConsumerState<FollowingFeedView> {
                 onUnlockPpv: () async {
                   final outcome = await ref
                       .read(nativeStoreBillingServiceProvider)
-                      .purchasePpvPost(postPublicId: _posts[i].publicId);
+                      .purchasePpvPost(
+                        postPublicId: _posts[i].publicId,
+                        externalProductId: _posts[i].ppvExternalProductId,
+                      );
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(outcome.message)),
@@ -407,12 +410,23 @@ class DiscoverCreatorsView extends ConsumerStatefulWidget {
 class _DiscoverCreatorsViewState extends ConsumerState<DiscoverCreatorsView> {
   final _searchCtrl = TextEditingController();
   List<DiscoverCreatorModel> _creators = const [];
+  List<Map<String, dynamic>> _categories = const [];
+  String? _selectedCategory;
+  String? _selectedProfileMode;
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
+    _loadCategories();
     _load();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final cats = await ref.read(contentRepositoryProvider).fetchCategories();
+      if (mounted) setState(() => _categories = cats);
+    } catch (_) {}
   }
 
   @override
@@ -426,7 +440,11 @@ class _DiscoverCreatorsViewState extends ConsumerState<DiscoverCreatorsView> {
     try {
       final list = await ref
           .read(contentRepositoryProvider)
-          .discoverCreators(query: _searchCtrl.text);
+          .discoverCreators(
+            query: _searchCtrl.text,
+            category: _selectedCategory,
+            profileMode: _selectedProfileMode,
+          );
       if (!mounted) return;
       setState(() {
         _creators = list;
@@ -463,7 +481,7 @@ class _DiscoverCreatorsViewState extends ConsumerState<DiscoverCreatorsView> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
             children: [
               Expanded(
@@ -481,6 +499,64 @@ class _DiscoverCreatorsViewState extends ConsumerState<DiscoverCreatorsView> {
             ],
           ),
         ),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: const Text('All'),
+                  selected: _selectedProfileMode == null && _selectedCategory == null,
+                  onSelected: (_) {
+                    setState(() {
+                      _selectedProfileMode = null;
+                      _selectedCategory = null;
+                    });
+                    _load();
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: const Text('Subscription'),
+                  selected: _selectedProfileMode == 'subscription',
+                  onSelected: (sel) {
+                    setState(() => _selectedProfileMode = sel ? 'subscription' : null);
+                    _load();
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: const Text('Free'),
+                  selected: _selectedProfileMode == 'free',
+                  onSelected: (sel) {
+                    setState(() => _selectedProfileMode = sel ? 'free' : null);
+                    _load();
+                  },
+                ),
+              ),
+              for (final cat in _categories)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text((cat['name'] ?? '').toString()),
+                    selected: _selectedCategory == cat['slug']?.toString(),
+                    onSelected: (sel) {
+                      setState(() => _selectedCategory = sel ? cat['slug']?.toString() : null);
+                      _load();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../bootstrap/bootstrap_models.dart';
 import '../../bootstrap/bootstrap_service.dart';
@@ -35,18 +36,18 @@ class AppShellScreen extends ConsumerStatefulWidget {
 class _AppShellScreenState extends ConsumerState<AppShellScreen> {
   int _selectedIndex = 0;
   bool _softUpdateDismissed = false;
+  int _nativeBuildNumber = const int.fromEnvironment('CP_BUILD_NUMBER', defaultValue: 1);
   ReverbSocketClient? _reverb;
   StreamSubscription<ReverbEvent>? _reverbSub;
 
   bool get _hasRecommendedUpdate {
     if (_softUpdateDismissed || kIsWeb) return false;
-    const currentBuild = int.fromEnvironment('CP_BUILD_NUMBER', defaultValue: 1);
     try {
       if (Platform.isIOS) {
-        return currentBuild < widget.config.appVersions.recommendedIosBuild;
+        return _nativeBuildNumber < widget.config.appVersions.recommendedIosBuild;
       }
       if (Platform.isAndroid) {
-        return currentBuild < widget.config.appVersions.recommendedAndroidBuild;
+        return _nativeBuildNumber < widget.config.appVersions.recommendedAndroidBuild;
       }
     } catch (_) {}
     return false;
@@ -55,7 +56,19 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
   @override
   void initState() {
     super.initState();
+    _resolveBuildNumber();
     _connectUserRealtime();
+  }
+
+  Future<void> _resolveBuildNumber() async {
+    if (kIsWeb) return;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final parsed = int.tryParse(info.buildNumber);
+      if (parsed != null && parsed > 0 && mounted) {
+        setState(() => _nativeBuildNumber = parsed);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -81,7 +94,7 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
         channels: ['private-user.${widget.user.publicId}'],
         authorizer: (socketId, channelName) async {
           final res = await api.postJson(
-            '/../broadcasting/auth',
+            '/broadcasting/auth',
             data: {'socket_id': socketId, 'channel_name': channelName},
           );
           return res['auth']?.toString();
@@ -511,11 +524,55 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
               ListTile(
                 leading: const Icon(Icons.policy_outlined),
                 title: const Text('Terms, Privacy & Community Rules'),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const CmsLegalPageScreen(
-                      slug: 'terms',
-                      title: 'Terms of Service',
+                onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (ctx) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ListTile(
+                          title: const Text('Terms of Service'),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const CmsLegalPageScreen(
+                                  slug: 'terms',
+                                  title: 'Terms of Service',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        ListTile(
+                          title: const Text('Privacy Notice'),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const CmsLegalPageScreen(
+                                  slug: 'privacy',
+                                  title: 'Privacy Notice',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        ListTile(
+                          title: const Text('Community Rules'),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const CmsLegalPageScreen(
+                                  slug: 'community-rules',
+                                  title: 'Community Rules',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ),

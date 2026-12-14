@@ -36,6 +36,10 @@ Route::middleware(['mobile.client'])->group(function (): void {
 
     // Authenticated fan & creator operations (Sanctum per-device revocable tokens)
     Route::middleware(['auth:sanctum'])->group(function (): void {
+        Route::post('/broadcasting/auth', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Support\Facades\Broadcast::auth($request);
+        })->name('broadcasting.auth');
+
         Route::get('/me', [MobileAuthController::class, 'me'])->name('me');
         Route::post('/auth/logout', [MobileAuthController::class, 'logout'])->name('auth.logout');
         Route::post('/auth/email/resend', [MobileAuthController::class, 'resendVerification'])

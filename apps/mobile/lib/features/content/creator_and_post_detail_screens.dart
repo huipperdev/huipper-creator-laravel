@@ -214,18 +214,36 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      if ((creator['cover_url']?.toString() ?? '').isNotEmpty) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.network(
+                            creator['cover_url'].toString(),
+                            height: 140,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       Row(
                         children: [
                           CircleAvatar(
                             radius: 32,
                             backgroundColor: scheme.primaryContainer,
                             foregroundColor: scheme.primary,
-                            child: Text(
-                              (creator['display_name']?.toString() ?? 'C').isNotEmpty
-                                  ? creator['display_name'].toString()[0].toUpperCase()
-                                  : 'C',
-                              style: const TextStyle(fontSize: 24),
-                            ),
+                            backgroundImage: (creator['avatar_url']?.toString() ?? '').isNotEmpty
+                                ? NetworkImage(creator['avatar_url'].toString())
+                                : null,
+                            child: (creator['avatar_url']?.toString() ?? '').isEmpty
+                                ? Text(
+                                    (creator['display_name']?.toString() ?? 'C').isNotEmpty
+                                        ? creator['display_name'].toString()[0].toUpperCase()
+                                        : 'C',
+                                    style: const TextStyle(fontSize: 24),
+                                  )
+                                : null,
                           ),
                           const SizedBox(width: 16),
                           Expanded(
@@ -269,6 +287,19 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                         const SizedBox(height: 6),
                         Text(creator['bio'].toString()),
                       ],
+                      if ((creator['location_label']?.toString() ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(Icons.location_on_outlined, size: 14),
+                            const SizedBox(width: 4),
+                            Text(
+                              creator['location_label'].toString(),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       Row(
                         children: [
@@ -299,7 +330,7 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                                 await showReportTargetDialog(
                                   context: context,
                                   ref: ref,
-                                  targetType: 'user',
+                                  targetType: 'creator_profile',
                                   targetPublicId: creatorId,
                                 );
                               }
@@ -347,7 +378,10 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                             onTap: () => openPostDetail(context, p.publicId),
                             child: FeedPostCard(
                               post: p,
-                              onToggleLike: () => openPostDetail(context, p.publicId),
+                              onToggleLike: () => ref
+                                  .read(contentRepositoryProvider)
+                                  .setLike(p.publicId, like: !p.liked)
+                                  .then((_) => _load()),
                               onToggleBookmark: () => ref
                                   .read(contentRepositoryProvider)
                                   .setBookmark(p.publicId, bookmark: !p.bookmarked)
@@ -355,7 +389,10 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                               onUnlockPpv: () async {
                                 final outcome = await ref
                                     .read(nativeStoreBillingServiceProvider)
-                                    .purchasePpvPost(postPublicId: p.publicId);
+                                    .purchasePpvPost(
+                                      postPublicId: p.publicId,
+                                      externalProductId: p.ppvExternalProductId,
+                                    );
                                 if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(content: Text(outcome.message)),
@@ -615,7 +652,10 @@ class _PostDetailCommentsScreenState extends ConsumerState<PostDetailCommentsScr
                               onUnlockPpv: () async {
                                 final outcome = await ref
                                     .read(nativeStoreBillingServiceProvider)
-                                    .purchasePpvPost(postPublicId: post.publicId);
+                                    .purchasePpvPost(
+                                      postPublicId: post.publicId,
+                                      externalProductId: post.ppvExternalProductId,
+                                    );
                                 if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(content: Text(outcome.message)),
@@ -755,13 +795,32 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
                           onTap: () => openPostDetail(context, p.publicId),
                           child: FeedPostCard(
                             post: p,
-                            onToggleLike: () => openPostDetail(context, p.publicId),
+                            onToggleLike: () async {
+                              await ref
+                                  .read(contentRepositoryProvider)
+                                  .setLike(p.publicId, like: !p.liked)
+                                  .catchError((_) {});
+                              await _load();
+                            },
                             onToggleBookmark: () async {
                               await ref
                                   .read(contentRepositoryProvider)
                                   .setBookmark(p.publicId, bookmark: false)
                                   .catchError((_) {});
                               await _load();
+                            },
+                            onUnlockPpv: () async {
+                              final outcome = await ref
+                                  .read(nativeStoreBillingServiceProvider)
+                                  .purchasePpvPost(
+                                    postPublicId: p.publicId,
+                                    externalProductId: p.ppvExternalProductId,
+                                  );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(outcome.message)),
+                              );
+                              if (outcome.success) await _load();
                             },
                             onReport: () => ref.read(contentRepositoryProvider).submitReport(
                                   targetType: 'post',

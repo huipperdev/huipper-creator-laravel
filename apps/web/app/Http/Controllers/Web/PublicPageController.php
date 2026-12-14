@@ -122,12 +122,8 @@ class PublicPageController extends Controller
 
         $cp = $creator->creatorProfile;
         $mediaPipeline = app(MediaPipelineService::class);
-        $avatarUrl = ($cp?->avatarMedia !== null && $cp->avatarMedia->processing_state === 'ready')
-            ? $mediaPipeline->issueSignedPlaybackUrl($cp->avatarMedia, $viewer)
-            : null;
-        $coverUrl = ($cp?->coverMedia !== null && $cp->coverMedia->processing_state === 'ready')
-            ? $mediaPipeline->issueSignedPlaybackUrl($cp->coverMedia, $viewer)
-            : null;
+        $avatarUrl = $mediaPipeline->signedProfileAssetUrl($cp?->avatarMedia, $viewer, $creator->public_id);
+        $coverUrl = $mediaPipeline->signedProfileAssetUrl($cp?->coverMedia, $viewer, $creator->public_id);
 
         $plans = SubscriptionPlanVersion::query()
             ->where('creator_user_id', $creator->id)

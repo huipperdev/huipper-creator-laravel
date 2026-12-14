@@ -35,14 +35,23 @@ class ContentRepository {
     );
   }
 
+  Future<List<Map<String, dynamic>>> fetchCategories() async {
+    final res = await apiClient.getJson('/categories');
+    final body = res.data ?? const <String, dynamic>{};
+    final list = (body['data'] as List?) ?? const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
   Future<List<DiscoverCreatorModel>> discoverCreators({
     String? query,
+    String? category,
     String? profileMode,
   }) async {
     final res = await apiClient.getJson(
       '/creators',
       queryParameters: {
         if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+        if (category != null && category.isNotEmpty) 'category': category,
         if (profileMode != null && profileMode.isNotEmpty) 'profile_mode': profileMode,
       },
     );
@@ -92,11 +101,12 @@ class ContentRepository {
     await apiClient.postJson('/stories/$storyPublicId/view');
   }
 
-  Future<void> replyToStory(String storyPublicId, String body) async {
-    await apiClient.postJson(
+  Future<Map<String, dynamic>> replyToStory(String storyPublicId, String body) async {
+    final res = await apiClient.postJson(
       '/stories/$storyPublicId/reply',
       data: {'body': body.trim()},
     );
+    return (res['data'] as Map<String, dynamic>?) ?? const {};
   }
 
   Future<void> blockUser(String userPublicId) async {

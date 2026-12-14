@@ -381,6 +381,15 @@ final readonly class MediaPipelineService
         ];
     }
 
+    public function signedProfileAssetUrl(?MediaAsset $asset, ?User $viewer, string $ownerPublicId): ?string
+    {
+        if ($asset === null || ! $asset->isPublishable() || ! in_array($asset->purpose, ['avatar', 'cover'], true)) {
+            return null;
+        }
+
+        return $this->issueSignedPlaybackUrl($asset, $viewer, 'profile', $ownerPublicId)['url'];
+    }
+
     public function authorizeAndResolveStreamPath(
         MediaAsset $asset,
         ?User $viewer,

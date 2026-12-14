@@ -106,7 +106,7 @@ class CommunicationAndGrowthApiController extends Controller
     public function sendMessage(Request $request, string $conversationPublicId): JsonResponse
     {
         $data = $request->validate([
-            'body' => ['required', 'string', 'max:2000'],
+            'body' => ['nullable', 'string', 'max:2000'],
             'client_message_uuid' => ['nullable', 'uuid'],
             'is_locked' => ['nullable', 'boolean'],
             'unlock_price_minor' => ['nullable', 'integer', 'min:100', 'max:100000'],
@@ -168,17 +168,24 @@ class CommunicationAndGrowthApiController extends Controller
         ]);
         $message = Message::query()->where('public_id', $messagePublicId)->firstOrFail();
         $provider = $data['provider'] ?? 'sandbox_web';
-        $res = $this->messaging->createLockedMessageUnlockCheckout($request->user(), $message, $provider, 'ios');
+        $channel = $provider === 'google_play' ? 'android' : ($provider === 'apple_app_store' ? 'ios' : 'web');
+        $res = $this->messaging->createLockedMessageUnlockCheckout($request->user(), $message, $provider, $channel);
 
-        if (($data['auto_settle_sandbox'] ?? false) && $provider === 'sandbox_web') {
+        $isSandboxProvider = $provider === 'sandbox_web'
+            || (\App\Domains\Operations\Models\IntegrationConfig::query()->where('provider_key', $provider)->value('environment') ?? 'sandbox') !== 'production';
+        $fulfilled = false;
+
+        if (($data['auto_settle_sandbox'] ?? false) && $isSandboxProvider) {
             $paid = $this->commerce->recordVerifiedPayment($res['order'], 'evt_msg_'.Str::random(12), 'tx_msg_'.Str::random(12));
             $this->messaging->fulfillPaidMessageOrder($paid);
+            $fulfilled = true;
         }
 
         return ApiResponse::success([
             'order_public_id' => $res['order']->public_id,
             'gross_amount_minor' => $res['order']->gross_amount_minor,
             'currency' => $res['order']->currency,
+            'fulfilled' => $fulfilled,
         ], 201);
     }
 
@@ -194,11 +201,17 @@ class CommunicationAndGrowthApiController extends Controller
 
         $conversation = Conversation::query()->where('public_id', $conversationPublicId)->firstOrFail();
         $provider = $data['provider'] ?? 'sandbox_web';
-        $res = $this->messaging->createPaidFanMessageCheckout($request->user(), $conversation, $data, $provider, 'ios');
+        $channel = $provider === 'google_play' ? 'android' : ($provider === 'apple_app_store' ? 'ios' : 'web');
+        $res = $this->messaging->createPaidFanMessageCheckout($request->user(), $conversation, $data, $provider, $channel);
 
-        if (($data['auto_settle_sandbox'] ?? false) && $provider === 'sandbox_web') {
+        $isSandboxProvider = $provider === 'sandbox_web'
+            || (\App\Domains\Operations\Models\IntegrationConfig::query()->where('provider_key', $provider)->value('environment') ?? 'sandbox') !== 'production';
+        $fulfilled = false;
+
+        if (($data['auto_settle_sandbox'] ?? false) && $isSandboxProvider) {
             $paid = $this->commerce->recordVerifiedPayment($res['order'], 'evt_ps_'.Str::random(12), 'tx_ps_'.Str::random(12));
             $this->messaging->fulfillPaidMessageOrder($paid);
+            $fulfilled = true;
         }
 
         return ApiResponse::success([
@@ -206,6 +219,7 @@ class CommunicationAndGrowthApiController extends Controller
             'message_public_id' => $res['message']->public_id,
             'gross_amount_minor' => $res['order']->gross_amount_minor,
             'currency' => $res['order']->currency,
+            'fulfilled' => $fulfilled,
         ], 201);
     }
 

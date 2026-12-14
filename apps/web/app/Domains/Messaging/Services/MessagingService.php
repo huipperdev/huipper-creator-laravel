@@ -89,9 +89,13 @@ final readonly class MessagingService
         $isLocked = (bool) ($payload['is_locked'] ?? false);
         $unlockPriceMinor = isset($payload['unlock_price_minor']) ? (int) $payload['unlock_price_minor'] : null;
         $body = trim((string) ($payload['body'] ?? ''));
+        $mediaIds = array_values(array_filter(
+            is_array($payload['media_public_ids'] ?? null) ? $payload['media_public_ids'] : [],
+            static fn ($id): bool => is_string($id) && trim($id) !== ''
+        ));
 
-        if ($body === '') {
-            throw ValidationException::withMessages(['body' => ['Message body cannot be empty.']]);
+        if ($body === '' && $mediaIds === []) {
+            throw ValidationException::withMessages(['body' => ['Message body or at least one media attachment is required.']]);
         }
 
         if ($isLocked) {

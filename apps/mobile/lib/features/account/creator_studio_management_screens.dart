@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../bootstrap/bootstrap_service.dart';
+import '../content/mobile_media_upload_service.dart';
 
 /// PRD Sections 08, 12, 15 & 18: Creator Studio Mobile Management
 /// (Payout Requests & History, Subscription Plan Editor, Policy Settings, 30-day Archived Stories).
@@ -25,11 +26,13 @@ class _CreatorStudioManagementScreenState
   );
   final _headlineCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
+  final _paidSendPriceCtrl = TextEditingController();
 
   String _profileMode = 'subscription';
   String _messagePolicy = 'free_eligible';
   String _callPolicy = 'approved_contacts';
   bool _paidSendSubExempt = false;
+  bool _uploadingBranding = false;
 
   List<Map<String, dynamic>> _payouts = const [];
   List<Map<String, dynamic>> _archivedStories = const [];
@@ -52,6 +55,7 @@ class _CreatorStudioManagementScreenState
     _benefitCtrl.dispose();
     _headlineCtrl.dispose();
     _bioCtrl.dispose();
+    _paidSendPriceCtrl.dispose();
     super.dispose();
   }
 
@@ -63,14 +67,16 @@ class _CreatorStudioManagementScreenState
       final archiveRes = await api.getJson('/creator/stories/archive');
       final settingsRes = await api.getJson('/settings');
 
-      final payoutsList =
-          ((payoutsRes.data?['data'] as Map<String, dynamic>?)?['payouts']
-                  as List?) ??
-              const [];
-      final storiesList =
-          ((archiveRes.data?['data'] as Map<String, dynamic>?)?['stories']
-                  as List?) ??
-              const [];
+      final rawPayouts = payoutsRes.data?['data'];
+      final payoutsList = rawPayouts is List
+          ? rawPayouts
+          : ((rawPayouts as Map<String, dynamic>?)?['payouts'] as List?) ?? const [];
+
+      final rawArchive = archiveRes.data?['data'];
+      final storiesList = rawArchive is List
+          ? rawArchive
+          : ((rawArchive as Map<String, dynamic>?)?['stories'] as List?) ?? const [];
+
       final cp = ((settingsRes.data?['data']
               as Map<String, dynamic>?)?['creator_profile']
           as Map<String, dynamic>?);
@@ -79,6 +85,11 @@ class _CreatorStudioManagementScreenState
         _payouts = payoutsList.whereType<Map<String, dynamic>>().toList();
         _archivedStories = storiesList.whereType<Map<String, dynamic>>().toList();
         if (cp != null) {
+          _headlineCtrl.text = cp['headline']?.toString() ?? '';
+          _bioCtrl.text = cp['bio']?.toString() ?? '';
+          if (cp['paid_message_send_price_minor'] != null) {
+            _paidSendPriceCtrl.text = cp['paid_message_send_price_minor'].toString();
+          }
           _profileMode = cp['profile_mode']?.toString() ?? _profileMode;
           _messagePolicy = cp['message_policy']?.toString() ?? _messagePolicy;
           _callPolicy = cp['call_policy']?.toString() ?? _callPolicy;
@@ -126,8 +137,36 @@ class _CreatorStudioManagementScreenState
     }
   }
 
+  Future<void> _uploadProfileImage({required String purpose}) async {
+    setState(() => _uploadingBranding = true);
+    try {
+      final mediaId = await ref
+          .read(mobileMediaUploadServiceProvider)
+          .pickAndUploadImage(purpose: purpose);
+      if (mediaId != null && mediaId.isNotEmpty) {
+        await ref.read(apiClientProvider).patchJson(
+          '/creator/profile',
+          data: {
+            if (purpose == 'avatar') 'avatar_media_public_id': mediaId,
+            if (purpose == 'cover') 'cover_media_public_id': mediaId,
+          },
+        );
+        if (mounted) {
+          setState(() => _feedback = 'Updated creator $purpose image.');
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _feedback = 'Unable to upload $purpose: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingBranding = false);
+    }
+  }
+
   Future<void> _saveProfilePolicies() async {
     try {
+      final paidSendMinor = int.tryParse(_paidSendPriceCtrl.text.trim());
       await ref.read(apiClientProvider).patchJson(
         '/creator/profile',
         data: {
@@ -138,6 +177,8 @@ class _CreatorStudioManagementScreenState
           'message_policy': _messagePolicy,
           'call_policy': _callPolicy,
           'paid_send_subscriber_exempt': _paidSendSubExempt,
+          if (paidSendMinor != null && paidSendMinor >= 100)
+            'paid_message_send_price_minor': paidSendMinor,
         },
       );
       setState(() => _feedback = 'Creator profile & policies updated.');
@@ -213,7 +254,7 @@ class _CreatorStudioManagementScreenState
                           for (final p in _payouts)
                             ListTile(
                               title: Text(
-                                '${p['amount_formatted'] ?? p['amount_minor']} • ${p['status']}',
+                                '${(p['amount'] is Map ? p['amount']['formatted'] : null) ?? p['amount_formatted'] ?? p['amount_minor'] ?? ''} • ${p['status']}',
                               ),
                               subtitle: Text(
                                 p['requested_at_utc']?.toString() ?? '',
@@ -257,6 +298,41 @@ class _CreatorStudioManagementScreenState
                       ListView(
                         padding: const EdgeInsets.all(16),
                         children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _uploadingBranding
+                                      ? null
+                                      : () => _uploadProfileImage(purpose: 'avatar'),
+                                  icon: const Icon(Icons.account_circle_outlined, size: 18),
+                                  label: const Text('Upload Avatar'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _uploadingBranding
+                                      ? null
+                                      : () => _uploadProfileImage(purpose: 'cover'),
+                                  icon: const Icon(Icons.panorama_outlined, size: 18),
+                                  label: const Text('Upload Cover'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _headlineCtrl,
+                            decoration: const InputDecoration(labelText: 'Headline'),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _bioCtrl,
+                            maxLines: 3,
+                            decoration: const InputDecoration(labelText: 'Bio'),
+                          ),
+                          const SizedBox(height: 12),
                           DropdownButtonFormField<String>(
                             initialValue: _profileMode,
                             decoration: const InputDecoration(labelText: 'Profile Mode'),
@@ -282,6 +358,16 @@ class _CreatorStudioManagementScreenState
                               if (v != null) setState(() => _messagePolicy = v);
                             },
                           ),
+                          if (_messagePolicy == 'paid_sending') ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _paidSendPriceCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Paid Send Price (minor cents, min 100)',
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 12),
                           DropdownButtonFormField<String>(
                             initialValue: _callPolicy,
@@ -385,7 +471,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                       title: Text(
                         '${(c['call_type'] ?? 'audio').toString().toUpperCase()} • ${c['status']}',
                       ),
-                      subtitle: Text(c['created_at_utc']?.toString() ?? ''),
+                      subtitle: Text(
+                        (c['started_at_utc'] ?? c['created_at_utc'])?.toString() ?? '',
+                      ),
                     );
                   },
                 ),

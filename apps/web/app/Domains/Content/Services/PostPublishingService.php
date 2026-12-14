@@ -404,6 +404,28 @@ final readonly class PostPublishingService
             ? (new Money($post->ppv_price_minor, $post->ppv_currency))->toArray()
             : null;
 
+        $cp = $post->creator->creatorProfile;
+        $creatorAvatarUrl = $this->mediaPipeline->signedProfileAssetUrl($cp?->avatarMedia, $viewer, $post->creator->public_id);
+        $creatorCoverUrl = $this->mediaPipeline->signedProfileAssetUrl($cp?->coverMedia, $viewer, $post->creator->public_id);
+
+        $ppvExternalProductId = null;
+        if ($post->access_mode === 'ppv') {
+            $mappedProduct = \App\Domains\Commerce\Models\ProviderProductMapping::query()
+                ->where('product_type', 'ppv_post')
+                ->where('product_ref_id', $post->id)
+                ->where('readiness_state', 'ready')
+                ->value('external_product_id');
+            $ppvExternalProductId = is_string($mappedProduct) && $mappedProduct !== ''
+                ? $mappedProduct
+                : 'ppv_'.$post->public_id;
+        }
+
+        $pluginRegistry = app(\App\Domains\Operations\Services\PluginRuntimeRegistry::class);
+        $watermarkEnabled = $unlocked
+            && in_array($post->access_mode, ['subscribers', 'ppv'], true)
+            && $viewer !== null
+            && $pluginRegistry->isEnabled('watermark-guard', false);
+
         return [
             'public_id' => $post->public_id,
             'version' => $post->current_version,
@@ -412,6 +434,13 @@ final readonly class PostPublishingService
             'is_unlocked' => $unlocked,
             'lock_reason' => $unlocked ? null : $access['reason'],
             'ppv_price' => $priceObj,
+            'ppv_external_product_id' => $ppvExternalProductId,
+            'watermark' => $watermarkEnabled ? [
+                'enabled' => true,
+                'label' => '@'.$viewer->username,
+                'opacity' => (float) $pluginRegistry->getSetting('watermark-guard', 'opacity', 0.18),
+                'position' => (string) $pluginRegistry->getSetting('watermark-guard', 'position', 'bottom_right'),
+            ] : null,
             'teaser_text' => $post->teaser_text,
             // Protected caption is strictly null when locked!
             'caption' => $unlocked ? $post->caption : null,
@@ -425,7 +454,9 @@ final readonly class PostPublishingService
                 'public_id' => $post->creator->public_id,
                 'display_name' => $post->creator->display_name,
                 'username' => $post->creator->username,
-                'is_verified_badge' => (bool) ($post->creator->creatorProfile?->is_verified_badge ?? false),
+                'avatar_url' => $creatorAvatarUrl,
+                'cover_url' => $creatorCoverUrl,
+                'is_verified_badge' => (bool) ($cp?->is_verified_badge ?? false),
             ],
             'media_summary' => $mediaSummary,
             'media' => $unlockedMedia,
