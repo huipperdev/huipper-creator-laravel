@@ -13,6 +13,7 @@ import '../communication/communication_models.dart';
 import 'content_models.dart';
 import 'content_repository.dart';
 import 'feed_discover_views.dart';
+import 'mobile_media_upload_service.dart';
 import 'story_viewer_screen.dart';
 
 /// Opens the full-screen story viewer for a story group and records views server-side.
@@ -351,6 +352,16 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                                   .read(contentRepositoryProvider)
                                   .setBookmark(p.publicId, bookmark: !p.bookmarked)
                                   .then((_) => _load()),
+                              onUnlockPpv: () async {
+                                final outcome = await ref
+                                    .read(nativeStoreBillingServiceProvider)
+                                    .purchasePpvPost(postPublicId: p.publicId);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(outcome.message)),
+                                );
+                                if (outcome.success) await _load();
+                              },
                               onReport: () => showReportTargetDialog(
                                     context: context,
                                     ref: ref,
@@ -498,6 +509,35 @@ class _PostDetailCommentsScreenState extends ConsumerState<PostDetailCommentsScr
     }
   }
 
+  Future<void> _editComment(_CommentItem c) async {
+    final editCtrl = TextEditingController(text: c.body);
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Comment'),
+        content: TextField(controller: editCtrl, maxLines: 3),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (save == true && editCtrl.text.trim().isNotEmpty && mounted) {
+      try {
+        await ref.read(apiClientProvider).patchJson(
+          '/comments/${c.publicId}',
+          data: {'body': editCtrl.text.trim()},
+        );
+        await _load();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Edit failed: $e')));
+        }
+      }
+    }
+    editCtrl.dispose();
+  }
+
   Widget _commentTile(_CommentItem c, {required bool isReply}) {
     return Padding(
       padding: EdgeInsets.only(left: isReply ? 32 : 0, bottom: 6),
@@ -506,16 +546,40 @@ class _PostDetailCommentsScreenState extends ConsumerState<PostDetailCommentsScr
         contentPadding: EdgeInsets.zero,
         title: Text('@${c.authorUsername}', style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(c.body),
-        onLongPress: () => _deleteComment(c.publicId),
-        trailing: isReply
-            ? null
-            : TextButton(
+        trailing: Wrap(
+          spacing: 0,
+          children: [
+            if (!isReply)
+              TextButton(
                 onPressed: () => setState(() {
                   _replyToPublicId = c.publicId;
                   _replyToUsername = c.authorUsername;
                 }),
                 child: const Text('Reply'),
               ),
+            PopupMenuButton<String>(
+              onSelected: (act) {
+                if (act == 'edit') {
+                  _editComment(c);
+                } else if (act == 'delete') {
+                  _deleteComment(c.publicId);
+                } else if (act == 'report') {
+                  showReportTargetDialog(
+                    context: context,
+                    ref: ref,
+                    targetType: 'comment',
+                    targetPublicId: c.publicId,
+                  );
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('Edit')),
+                PopupMenuItem(value: 'delete', child: Text('Delete')),
+                PopupMenuItem(value: 'report', child: Text('Report')),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -548,11 +612,22 @@ class _PostDetailCommentsScreenState extends ConsumerState<PostDetailCommentsScr
                                     .setBookmark(post.publicId, bookmark: next)
                                     .catchError((_) {});
                               },
-                              onReport: () => ref.read(contentRepositoryProvider).submitReport(
-                                    targetType: 'post',
-                                    targetPublicId: post.publicId,
-                                    reasonCode: 'policy_violation',
-                                  ),
+                              onUnlockPpv: () async {
+                                final outcome = await ref
+                                    .read(nativeStoreBillingServiceProvider)
+                                    .purchasePpvPost(postPublicId: post.publicId);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(outcome.message)),
+                                );
+                                if (outcome.success) await _load();
+                              },
+                              onReport: () => showReportTargetDialog(
+                                context: context,
+                                ref: ref,
+                                targetType: 'post',
+                                targetPublicId: post.publicId,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -718,7 +793,34 @@ class _CreatorApplyScreenState extends ConsumerState<CreatorApplyScreen> {
   bool _termsAccepted = false;
   bool _rulesAccepted = false;
   bool _submitting = false;
+  bool _uploadingKyc = false;
+  String? _kycMediaId;
   String? _status;
+
+  Future<void> _uploadKycDoc() async {
+    setState(() => _uploadingKyc = true);
+    try {
+      final id = await ref
+          .read(mobileMediaUploadServiceProvider)
+          .pickAndUploadImage(purpose: 'verification_doc');
+      if (mounted) {
+        setState(() {
+          _uploadingKyc = false;
+          if (id != null && id.isNotEmpty) {
+            _kycMediaId = id;
+            _status = 'KYC evidence uploaded ($id).';
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _uploadingKyc = false;
+          _status = 'KYC upload failed: $e';
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -743,6 +845,8 @@ class _CreatorApplyScreenState extends ConsumerState<CreatorApplyScreen> {
           'requested_username': _usernameCtrl.text.trim(),
           'bio': _bioCtrl.text.trim(),
           'country_code': _countryCtrl.text.trim().toUpperCase(),
+          if (_kycMediaId != null)
+            'verification_evidence_media_public_id': _kycMediaId,
           'creator_terms_accepted': true,
           'community_rules_accepted': true,
         },
@@ -788,6 +892,18 @@ class _CreatorApplyScreenState extends ConsumerState<CreatorApplyScreen> {
             controller: _countryCtrl,
             maxLength: 2,
             decoration: const InputDecoration(labelText: 'Country code (ISO-2) *'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _uploadingKyc ? null : _uploadKycDoc,
+            icon: const Icon(Icons.verified_user_outlined, size: 18),
+            label: Text(
+              _kycMediaId != null
+                  ? 'KYC Document Attached'
+                  : _uploadingKyc
+                      ? 'Uploading KYC Document...'
+                      : 'Attach KYC Verification Document (Optional)',
+            ),
           ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,

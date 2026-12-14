@@ -120,6 +120,13 @@ class AccountSettingsScreen extends ConsumerStatefulWidget {
 class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   final _displayNameCtrl = TextEditingController();
   final _pushTokenCtrl = TextEditingController();
+  final _curPasswordCtrl = TextEditingController();
+  final _newPasswordCtrl = TextEditingController();
+  final _confirmNewPasswordCtrl = TextEditingController();
+  final _emailPasswordCtrl = TextEditingController();
+  final _newEmailCtrl = TextEditingController();
+  List<Map<String, dynamic>> _blockedUsers = const [];
+  List<Map<String, dynamic>> _mutedUsers = const [];
   String _themePref = 'system';
   bool _notifyMessages = true;
   bool _notifyLiveCalls = true;
@@ -139,14 +146,22 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
   void dispose() {
     _displayNameCtrl.dispose();
     _pushTokenCtrl.dispose();
+    _curPasswordCtrl.dispose();
+    _newPasswordCtrl.dispose();
+    _confirmNewPasswordCtrl.dispose();
+    _emailPasswordCtrl.dispose();
+    _newEmailCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final res = await ref.read(apiClientProvider).getJson('/settings');
+      final api = ref.read(apiClientProvider);
+      final res = await api.getJson('/settings');
+      final safetyRes = await api.getJson('/account/safety');
       final data = (res.data?['data'] as Map<String, dynamic>?) ?? const {};
+      final safety = (safetyRes.data?['data'] as Map<String, dynamic>?) ?? const {};
       final prefs =
           (data['notification_preferences'] as Map<String, dynamic>?) ?? const {};
       setState(() {
@@ -156,6 +171,12 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
         _notifyLiveCalls = prefs['live_and_calls'] != false;
         _notifyCommerce = prefs['commerce'] != false;
         _notifyMarketing = prefs['marketing_email'] == true;
+        _blockedUsers = ((safety['blocked_users'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+        _mutedUsers = ((safety['muted_users'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
         _loading = false;
       });
       ref
@@ -167,6 +188,52 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
         _statusMessage = 'Unable to load settings: $e';
       });
     }
+  }
+
+  Future<void> _changePassword() async {
+    try {
+      await ref.read(apiClientProvider).postJson(
+        '/settings/password',
+        data: {
+          'current_password': _curPasswordCtrl.text,
+          'password': _newPasswordCtrl.text,
+          'password_confirmation': _confirmNewPasswordCtrl.text,
+        },
+      );
+      _curPasswordCtrl.clear();
+      _newPasswordCtrl.clear();
+      _confirmNewPasswordCtrl.clear();
+      setState(() => _statusMessage = 'Password updated and other sessions revoked.');
+    } catch (e) {
+      setState(() => _statusMessage = 'Password change failed: $e');
+    }
+  }
+
+  Future<void> _requestEmailChange() async {
+    try {
+      await ref.read(apiClientProvider).postJson(
+        '/settings/email',
+        data: {
+          'current_password': _emailPasswordCtrl.text,
+          'new_email': _newEmailCtrl.text.trim(),
+        },
+      );
+      _emailPasswordCtrl.clear();
+      _newEmailCtrl.clear();
+      setState(() => _statusMessage = 'Email confirmation link sent to new address.');
+    } catch (e) {
+      setState(() => _statusMessage = 'Email change failed: $e');
+    }
+  }
+
+  Future<void> _unblock(String publicId) async {
+    await ref.read(apiClientProvider).deleteJson('/users/$publicId/block');
+    await _load();
+  }
+
+  Future<void> _unmute(String publicId) async {
+    await ref.read(apiClientProvider).deleteJson('/users/$publicId/mute');
+    await _load();
   }
 
   Future<void> _saveSettings() async {
@@ -353,6 +420,76 @@ class _AccountSettingsScreenState extends ConsumerState<AccountSettingsScreen> {
                   icon: const Icon(Icons.download_outlined),
                   label: const Text('Export My Personal Data (JSON)'),
                 ),
+                const Divider(height: 32),
+                Text(
+                  'Change Password',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                TextField(
+                  controller: _curPasswordCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Current Password'),
+                ),
+                TextField(
+                  controller: _newPasswordCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'New Password (10+ chars)'),
+                ),
+                TextField(
+                  controller: _confirmNewPasswordCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Confirm New Password'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _changePassword,
+                  child: const Text('Update Password'),
+                ),
+                const Divider(height: 32),
+                Text(
+                  'Change Email Address',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                TextField(
+                  controller: _emailPasswordCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Current Password'),
+                ),
+                TextField(
+                  controller: _newEmailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'New Email Address'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _requestEmailChange,
+                  child: const Text('Send Email Change Confirmation'),
+                ),
+                const Divider(height: 32),
+                Text(
+                  'Blocked (${_blockedUsers.length}) & Muted (${_mutedUsers.length}) Accounts',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                for (final b in _blockedUsers)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('@${b['username']}'),
+                    subtitle: const Text('Blocked'),
+                    trailing: TextButton(
+                      onPressed: () => _unblock(b['public_id'].toString()),
+                      child: const Text('Unblock'),
+                    ),
+                  ),
+                for (final m in _mutedUsers)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('@${m['username']}'),
+                    subtitle: const Text('Muted'),
+                    trailing: TextButton(
+                      onPressed: () => _unmute(m['public_id'].toString()),
+                      child: const Text('Unmute'),
+                    ),
+                  ),
               ],
             ),
     );

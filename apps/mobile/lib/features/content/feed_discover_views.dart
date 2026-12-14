@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
+import '../account/account_settings_and_legal_screens.dart';
+import '../commerce/native_store_billing_service.dart';
 import 'content_models.dart';
 import 'content_repository.dart';
 import 'creator_and_post_detail_screens.dart';
@@ -141,9 +143,9 @@ class FeedPostCard extends StatelessWidget {
                     ),
                     if (post.accessMode == 'ppv' && onUnlockPpv != null) ...[
                       const SizedBox(height: 10),
-                      FilledButton.tonalIcon(
+                      ActionChip(
                         onPressed: onUnlockPpv,
-                        icon: const Icon(Icons.lock_open_outlined, size: 18),
+                        avatar: const Icon(Icons.lock_open_outlined, size: 16),
                         label: Text(
                           'Unlock ${post.ppvFormatted ?? 'PPV'}',
                         ),
@@ -364,11 +366,22 @@ class _FollowingFeedViewState extends ConsumerState<FollowingFeedView> {
                 onToggleBookmark: () => _toggleBookmark(i),
                 onOpenCreator: () => openCreatorProfile(context, _posts[i].creator.username),
                 onOpenComments: () => openPostDetail(context, _posts[i].publicId),
-                onReport: () => ref.read(contentRepositoryProvider).submitReport(
-                      targetType: 'post',
-                      targetPublicId: _posts[i].publicId,
-                      reasonCode: 'policy_violation',
-                    ),
+                onUnlockPpv: () async {
+                  final outcome = await ref
+                      .read(nativeStoreBillingServiceProvider)
+                      .purchasePpvPost(postPublicId: _posts[i].publicId);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(outcome.message)),
+                  );
+                  if (outcome.success) await _loadFeed();
+                },
+                onReport: () => showReportTargetDialog(
+                  context: context,
+                  ref: ref,
+                  targetType: 'post',
+                  targetPublicId: _posts[i].publicId,
+                ),
               ),
               const SizedBox(height: 12),
             ],

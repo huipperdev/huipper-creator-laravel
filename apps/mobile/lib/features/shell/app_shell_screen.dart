@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../bootstrap/bootstrap_models.dart';
 import '../../bootstrap/bootstrap_service.dart';
 import '../../core/realtime/reverb_socket_client.dart';
@@ -31,8 +34,23 @@ class AppShellScreen extends ConsumerStatefulWidget {
 
 class _AppShellScreenState extends ConsumerState<AppShellScreen> {
   int _selectedIndex = 0;
+  bool _softUpdateDismissed = false;
   ReverbSocketClient? _reverb;
   StreamSubscription<ReverbEvent>? _reverbSub;
+
+  bool get _hasRecommendedUpdate {
+    if (_softUpdateDismissed || kIsWeb) return false;
+    const currentBuild = int.fromEnvironment('CP_BUILD_NUMBER', defaultValue: 1);
+    try {
+      if (Platform.isIOS) {
+        return currentBuild < widget.config.appVersions.recommendedIosBuild;
+      }
+      if (Platform.isAndroid) {
+        return currentBuild < widget.config.appVersions.recommendedAndroidBuild;
+      }
+    } catch (_) {}
+    return false;
+  }
 
   @override
   void initState() {
@@ -280,6 +298,27 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            if (_hasRecommendedUpdate)
+              MaterialBanner(
+                content: const Text('A newer version of the app is available.'),
+                actions: [
+                  TextButton(
+                    onPressed: () async {
+                      final url = !kIsWeb && Platform.isIOS
+                          ? widget.config.appVersions.iosStoreUrl
+                          : widget.config.appVersions.androidStoreUrl;
+                      if (url != null && url.isNotEmpty) {
+                        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                      }
+                    },
+                    child: const Text('Update'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _softUpdateDismissed = true),
+                    child: const Text('Later'),
+                  ),
+                ],
+              ),
             if (!widget.user.emailVerified)
               MaterialBanner(
                 content: const Text('Verify your email to unlock full creator & checkout features.'),

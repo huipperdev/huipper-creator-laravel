@@ -418,6 +418,20 @@ final readonly class AgoraRtcService
             reason: $reason ?? ($disabled ? 'Live chat disabled' : 'Live chat enabled'),
         );
 
+        try {
+            event(new LiveChatBroadcast(
+                livePublicId: $session->public_id,
+                message: [
+                    'public_id' => 'sys_'.strtolower((string) Str::ulid()),
+                    'username' => 'system',
+                    'body' => $disabled ? 'Host disabled live chat.' : 'Host enabled live chat.',
+                    'chat_disabled' => $disabled,
+                    'created_at_utc' => now()->utc()->toIso8601String(),
+                ],
+            ));
+        } catch (\Throwable) {
+        }
+
         return $session->fresh() ?? $session;
     }
 
@@ -610,6 +624,8 @@ final readonly class AgoraRtcService
                 ->where('user_id', $callee->id)
                 ->update(['joined_at_utc' => now()->utc()]);
 
+            $this->broadcastCallStateToCounterparty($locked, $callee, 'call_accepted');
+
             return [
                 'call' => $locked->fresh() ?? $locked,
                 'rtc' => $this->issueRtcToken($locked->agora_channel_name, $callee, 'publisher'),
@@ -624,6 +640,7 @@ final readonly class AgoraRtcService
         }
 
         $call->update(['status' => 'declined', 'ended_at_utc' => now()->utc()]);
+        $this->broadcastCallStateToCounterparty($call, $callee, 'call_declined');
 
         return $call->fresh() ?? $call;
     }
@@ -644,6 +661,7 @@ final readonly class AgoraRtcService
             'ended_at_utc' => $now,
             'duration_seconds' => $duration,
         ]);
+        $this->broadcastCallStateToCounterparty($call, $actor, 'call_ended');
 
         return $call->fresh() ?? $call;
     }
@@ -658,6 +676,7 @@ final readonly class AgoraRtcService
         }
 
         $call->update(['video_upgrade_requested_by' => $actor->id]);
+        $this->broadcastCallStateToCounterparty($call, $actor, 'call_video_upgrade_requested');
 
         return $call->fresh() ?? $call;
     }
@@ -681,7 +700,35 @@ final readonly class AgoraRtcService
             $call->update(['video_upgrade_requested_by' => null]);
         }
 
+        $this->broadcastCallStateToCounterparty($call, $responder, 'call_video_upgrade_responded', ['accepted' => $accept]);
+
         return $call->fresh() ?? $call;
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    private function broadcastCallStateToCounterparty(CallSession $call, User $actor, string $eventType, array $extra = []): void
+    {
+        $otherId = $actor->id === $call->caller_user_id ? $call->callee_user_id : $call->caller_user_id;
+        $other = User::query()->find($otherId);
+        if ($other === null) {
+            return;
+        }
+
+        try {
+            event(new RealtimeSessionBroadcast(
+                targetUserPublicId: $other->public_id,
+                eventType: $eventType,
+                payload: array_merge([
+                    'call_public_id' => $call->public_id,
+                    'call_type' => $call->call_type,
+                    'status' => $call->status,
+                    'actor_username' => $actor->username,
+                ], $extra),
+            ));
+        } catch (\Throwable) {
+        }
     }
 
     /**

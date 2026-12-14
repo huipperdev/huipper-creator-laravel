@@ -106,9 +106,13 @@ export default function Messages({
                 }
             },
         );
-        channel.listen('.realtime.call_ringing', () => {
-            router.reload({ only: ['activeCall'] });
-        });
+        const reloadCall = () => router.reload({ only: ['activeCall'] });
+        channel.listen('.realtime.call_ringing', reloadCall);
+        channel.listen('.realtime.call_accepted', reloadCall);
+        channel.listen('.realtime.call_declined', reloadCall);
+        channel.listen('.realtime.call_ended', reloadCall);
+        channel.listen('.realtime.call_video_upgrade_requested', reloadCall);
+        channel.listen('.realtime.call_video_upgrade_responded', reloadCall);
         channel.listen('.realtime.typing', (event: { payload?: { conversation_public_id?: string; sender_username?: string } }) => {
             if (event.payload?.conversation_public_id === activeConversationPublicId) {
                 setOtherTyping(event.payload.sender_username ?? 'User');
@@ -119,6 +123,11 @@ export default function Messages({
         return () => {
             channel.stopListening('.messaging.message_received');
             channel.stopListening('.realtime.call_ringing');
+            channel.stopListening('.realtime.call_accepted');
+            channel.stopListening('.realtime.call_declined');
+            channel.stopListening('.realtime.call_ended');
+            channel.stopListening('.realtime.call_video_upgrade_requested');
+            channel.stopListening('.realtime.call_video_upgrade_responded');
             channel.stopListening('.realtime.typing');
         };
     }, [auth.user?.public_id, realtime, activeConversationPublicId]);

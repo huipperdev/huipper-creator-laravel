@@ -107,6 +107,9 @@ export default function Live({
             userChannel.listen('.realtime.live_terminated', () => {
                 router.visit('/live');
             });
+            userChannel.listen('.realtime.live_kicked', () => {
+                router.visit('/live');
+            });
         }
 
         return () => {
@@ -116,6 +119,7 @@ export default function Live({
             }
             if (userChannel) {
                 userChannel.stopListening('.realtime.live_terminated');
+                userChannel.stopListening('.realtime.live_kicked');
             }
         };
     }, [activeStage?.public_id, auth.user?.public_id, realtime]);

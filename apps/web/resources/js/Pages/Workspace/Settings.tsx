@@ -104,9 +104,27 @@ export default function Settings({
         notifForm.patch('/settings/notifications');
     };
 
+    const mfaRequiredBanner =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('mfa_required') === '1' &&
+        !auth.user?.mfa_enabled;
+
     return (
         <WorkspaceLayout title="Account & Security Settings">
             <div className="space-y-8">
+                {mfaRequiredBanner && (
+                    <section
+                        role="alert"
+                        className="cp-card p-4 space-y-1 text-sm"
+                        style={{ borderColor: 'var(--cp-warning)' }}
+                    >
+                        <p className="font-bold">Two-Factor Authentication Required for Staff Admin Access</p>
+                        <p className="text-xs cp-text-muted">
+                            Enable TOTP two-factor authentication below to unlock the isolated Admin Console (`/admin`).
+                        </p>
+                    </section>
+                )}
+
                 <section className="cp-card p-6 space-y-4">
                     <h2 className="text-lg font-bold">Profile & Display Preferences</h2>
                     <form onSubmit={submitPrefs} className="space-y-4">

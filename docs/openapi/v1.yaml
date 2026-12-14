@@ -453,6 +453,24 @@ paths:
       security: [{ bearerAuth: [] }]
       responses:
         "200": { description: Personal data export payload }
+  /settings/password:
+    post:
+      summary: Change authenticated account password and revoke other device tokens
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Password updated }
+  /settings/email:
+    post:
+      summary: Request verified email change (sends confirmation to new address and security notice to old address)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Pending email confirmation sent }
+  /account/safety:
+    get:
+      summary: List caller's blocked and muted user accounts
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Blocked and muted users }
   /devices/push-token:
     post:
       summary: Register or refresh FCM/APNs push token for the current device

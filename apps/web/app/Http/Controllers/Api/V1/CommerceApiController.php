@@ -233,6 +233,36 @@ class CommerceApiController extends Controller
             }
 
             $canonical = $adapter->extractCanonicalEvent($verifiedPayload);
+
+            if ($canonical['event_kind'] === 'connect_account_updated' && ! empty($canonical['provider_account_ref'])) {
+                $dest = $this->commerce->handleConnectAccountUpdated(
+                    providerAccountRef: (string) $canonical['provider_account_ref'],
+                    payoutsEnabled: (bool) ($canonical['payouts_enabled'] ?? false),
+                );
+
+                return ApiResponse::success([
+                    'event_id' => $canonical['event_id'],
+                    'provider_account_ref' => $canonical['provider_account_ref'],
+                    'verification_status' => $dest?->verification_status ?? 'not_found',
+                ]);
+            }
+
+            if (in_array($canonical['event_kind'], ['subscription_renewed', 'subscription_grace', 'subscription_expired', 'subscription_revoked'], true) && ! empty($canonical['provider_subscription_id'])) {
+                $sub = $this->commerce->processSubscriptionLifecycleEvent(
+                    provider: 'stripe_connect',
+                    eventId: $canonical['event_id'],
+                    eventKind: $canonical['event_kind'],
+                    providerSubscriptionId: (string) $canonical['provider_subscription_id'],
+                    periodEndTimestamp: $canonical['period_end_ts'] ?? null,
+                );
+
+                return ApiResponse::success([
+                    'event_id' => $canonical['event_id'],
+                    'subscription_public_id' => $sub?->public_id,
+                    'status' => $sub?->status ?? 'not_found',
+                ]);
+            }
+
             if ($canonical['event_kind'] === 'ignored' || empty($canonical['order_public_id'])) {
                 return ApiResponse::success(['ignored' => true, 'event_id' => $canonical['event_id']]);
             }
@@ -272,6 +302,35 @@ class CommerceApiController extends Controller
         $expected = hash_hmac('sha256', $rawPayload, $secret);
         if ($signature === '' || ! hash_equals($expected, $signature)) {
             return ApiResponse::error('FORBIDDEN', 'Invalid webhook signature.', 401);
+        }
+
+        // Apple App Store Server Notifications v2 (signedPayload JWS) & Google Play RTDN (Pub/Sub base64)
+        $rawJson = $request->all();
+        $storeVerifier = app(\App\Domains\Commerce\Adapters\NativeStoreReceiptVerifier::class);
+        $lifecycleEvent = match ($provider) {
+            'apple_app_store' => $storeVerifier->parseAppleServerNotificationV2($rawJson),
+            'google_play' => $storeVerifier->parseGooglePlayRtdn($rawJson),
+            default => null,
+        };
+
+        if ($lifecycleEvent !== null) {
+            if ($lifecycleEvent['event_kind'] === 'ignored') {
+                return ApiResponse::success(['ignored' => true, 'event_id' => $lifecycleEvent['event_id']]);
+            }
+
+            $sub = $this->commerce->processSubscriptionLifecycleEvent(
+                provider: $provider,
+                eventId: $lifecycleEvent['event_id'],
+                eventKind: $lifecycleEvent['event_kind'],
+                providerSubscriptionId: $lifecycleEvent['provider_subscription_id'],
+                periodEndTimestamp: $lifecycleEvent['period_end_ts'],
+            );
+
+            return ApiResponse::success([
+                'event_id' => $lifecycleEvent['event_id'],
+                'subscription_public_id' => $sub?->public_id,
+                'status' => $sub?->status ?? 'not_found',
+            ]);
         }
 
         $validated = $request->validate([

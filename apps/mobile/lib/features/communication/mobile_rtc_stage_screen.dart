@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap/bootstrap_service.dart';
+import '../../core/realtime/reverb_socket_client.dart';
 import '../account/account_settings_and_legal_screens.dart';
 
 /// Server-minted short-lived (5-minute) Agora RTC session credentials.
@@ -88,20 +89,138 @@ class _MobileRtcStageScreenState extends ConsumerState<MobileRtcStageScreen> {
   bool _chatDisabled = false;
   bool _reconnecting = false;
   Timer? _renewTimer;
+  ReverbSocketClient? _reverb;
+  StreamSubscription<ReverbEvent>? _reverbSub;
 
   @override
   void initState() {
     super.initState();
     _join();
+    _connectStageRealtime();
     _renewTimer = Timer.periodic(const Duration(minutes: 4), (_) => _renewToken());
   }
 
   @override
   void dispose() {
     _renewTimer?.cancel();
+    _reverbSub?.cancel();
+    _reverb?.dispose();
     widget.engine.leave();
     _chatCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _connectStageRealtime() async {
+    final channels = <String>[
+      if (widget.livePublicId != null) 'private-live.${widget.livePublicId}',
+      if (widget.credentials.uid.isNotEmpty) 'private-user.${widget.credentials.uid}',
+    ];
+    if (channels.isEmpty) return;
+
+    try {
+      final api = ref.read(apiClientProvider);
+      const rawWsUrl = String.fromEnvironment(
+        'CP_REVERB_WS_URL',
+        defaultValue: 'ws://127.0.0.1:8080/app/huipper-local-key',
+      );
+      final client = ReverbSocketClient(
+        wsUri: Uri.parse(rawWsUrl),
+        channels: channels,
+        authorizer: (socketId, channelName) async {
+          final res = await api.postJson(
+            '/../broadcasting/auth',
+            data: {'socket_id': socketId, 'channel_name': channelName},
+          );
+          return res['auth']?.toString();
+        },
+      );
+      _reverb = client;
+      _reverbSub = client.events.listen((event) {
+        if (!mounted) return;
+        if (event.eventName.contains('chat_message')) {
+          final msg = event.data['message'];
+          if (msg is Map<String, dynamic>) {
+            final u = msg['username']?.toString() ?? 'viewer';
+            final b = msg['body']?.toString() ?? '';
+            setState(() {
+              if (msg['chat_disabled'] is bool) {
+                _chatDisabled = msg['chat_disabled'] == true;
+              }
+              if (b.isNotEmpty) _chatLog.add('@$u: $b');
+            });
+          }
+        } else if (event.eventName.contains('call_video_upgrade_requested') &&
+            widget.callPublicId != null) {
+          _showIncomingVideoUpgradeDialog();
+        } else if (event.eventName.contains('live_kicked') ||
+            event.eventName.contains('live_terminated')) {
+          Navigator.of(context).maybePop();
+        }
+      });
+      client.connect();
+    } catch (_) {}
+  }
+
+  Future<void> _showIncomingVideoUpgradeDialog() async {
+    if (widget.callPublicId == null || !mounted) return;
+    final accept = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Upgrade to Video Call?'),
+        content: const Text('The other participant requested switching to video.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Audio')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Accept Video')),
+        ],
+      ),
+    );
+    if (accept == null || !mounted) return;
+    try {
+      await ref.read(apiClientProvider).postJson(
+        '/calls/${widget.callPublicId}/video-upgrade/respond',
+        data: {'accept': accept},
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _kickViewerDialog() async {
+    if (widget.livePublicId == null) return;
+    final targetCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Kick Live Viewer'),
+        content: TextField(
+          controller: targetCtrl,
+          decoration: const InputDecoration(labelText: 'Viewer Public ULID'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kick')),
+        ],
+      ),
+    );
+    if (ok == true && targetCtrl.text.trim().isNotEmpty && mounted) {
+      try {
+        await ref.read(apiClientProvider).postJson(
+          '/live/${widget.livePublicId}/kick',
+          data: {
+            'target_public_id': targetCtrl.text.trim(),
+            'reason': 'Removed by mobile host',
+          },
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Viewer kicked from live stream.')),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kick failed: $e')));
+        }
+      }
+    }
+    targetCtrl.dispose();
   }
 
   Future<void> _renewToken() async {
@@ -213,6 +332,11 @@ class _MobileRtcStageScreenState extends ConsumerState<MobileRtcStageScreen> {
               icon: const Icon(Icons.flag_outlined),
             ),
           if (widget.livePublicId != null && isPublisher) ...[
+            IconButton(
+              tooltip: 'Kick Viewer',
+              onPressed: _kickViewerDialog,
+              icon: const Icon(Icons.person_remove_outlined),
+            ),
             IconButton(
               tooltip: _chatDisabled ? 'Enable Chat' : 'Disable Chat',
               onPressed: _toggleHostChat,

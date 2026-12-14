@@ -1,11 +1,34 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../bootstrap/bootstrap_service.dart';
+import '../../core/realtime/reverb_socket_client.dart';
 import '../account/account_settings_and_legal_screens.dart';
+import '../auth/auth_controller.dart';
+import '../commerce/native_store_billing_service.dart';
 import '../content/mobile_media_upload_service.dart';
 import 'communication_models.dart';
 import 'mobile_rtc_stage_screen.dart';
+
+class ChatMessageAttachment {
+  const ChatMessageAttachment({
+    required this.mediaPublicId,
+    required this.mediaKind,
+    required this.playbackUrl,
+  });
+
+  final String mediaPublicId;
+  final String mediaKind;
+  final String playbackUrl;
+
+  factory ChatMessageAttachment.fromJson(Map<String, dynamic> json) =>
+      ChatMessageAttachment(
+        mediaPublicId: json['media_public_id']?.toString() ?? '',
+        mediaKind: json['media_kind']?.toString() ?? 'image',
+        playbackUrl: json['playback_url']?.toString() ?? '',
+      );
+}
 
 class ChatMessageItem {
   const ChatMessageItem({
@@ -17,6 +40,7 @@ class ChatMessageItem {
     required this.unlockPriceMinor,
     required this.body,
     required this.deliveryStatus,
+    this.attachments = const [],
   });
 
   final String publicId;
@@ -27,8 +51,10 @@ class ChatMessageItem {
   final int? unlockPriceMinor;
   final String? body;
   final String deliveryStatus;
+  final List<ChatMessageAttachment> attachments;
 
   factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
+    final rawAttachments = (json['attachments'] as List?) ?? const [];
     return ChatMessageItem(
       publicId: (json['public_id'] ?? '') as String,
       senderUsername: (json['sender_username'] ?? 'user') as String,
@@ -38,6 +64,10 @@ class ChatMessageItem {
       unlockPriceMinor: (json['unlock_price_minor'] as num?)?.toInt(),
       body: json['body'] as String?,
       deliveryStatus: (json['delivery_status'] ?? 'delivered') as String,
+      attachments: rawAttachments
+          .whereType<Map<String, dynamic>>()
+          .map(ChatMessageAttachment.fromJson)
+          .toList(),
     );
   }
 }
@@ -68,6 +98,9 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   bool _paidSendMode = false;
   bool _paidSendAck = false;
   DateTime _lastTypingAt = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _otherTypingUser;
+  ReverbSocketClient? _reverb;
+  StreamSubscription<ReverbEvent>? _reverbSub;
 
   @override
   void initState() {
@@ -77,11 +110,62 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       _loading = false;
     } else {
       _loadMessages();
+      _connectChatRealtime();
     }
+  }
+
+  Future<void> _connectChatRealtime() async {
+    final userId = ref.read(authControllerProvider).user?.publicId;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      final api = ref.read(apiClientProvider);
+      const rawWsUrl = String.fromEnvironment(
+        'CP_REVERB_WS_URL',
+        defaultValue: 'ws://127.0.0.1:8080/app/huipper-local-key',
+      );
+      final client = ReverbSocketClient(
+        wsUri: Uri.parse(rawWsUrl),
+        channels: ['private-user.$userId'],
+        authorizer: (socketId, channelName) async {
+          final res = await api.postJson(
+            '/../broadcasting/auth',
+            data: {'socket_id': socketId, 'channel_name': channelName},
+          );
+          return res['auth']?.toString();
+        },
+      );
+      _reverb = client;
+      _reverbSub = client.events.listen((event) {
+        if (!mounted) return;
+        if (event.eventName.contains('message_received')) {
+          final convId = event.data['conversationPublicId']?.toString();
+          final payload = event.data['messagePayload'];
+          if (convId == widget.conversation.publicId && payload is Map<String, dynamic>) {
+            final incoming = ChatMessageItem.fromJson(payload);
+            setState(() {
+              if (!_messages.any((m) => m.publicId == incoming.publicId)) {
+                _messages = [..._messages, incoming];
+              }
+            });
+          }
+        } else if (event.eventName.contains('typing')) {
+          final payload = (event.data['payload'] as Map<String, dynamic>?) ?? event.data;
+          if (payload['conversation_public_id']?.toString() == widget.conversation.publicId) {
+            setState(() => _otherTypingUser = payload['sender_username']?.toString() ?? 'User');
+            Future<void>.delayed(const Duration(seconds: 3), () {
+              if (mounted) setState(() => _otherTypingUser = null);
+            });
+          }
+        }
+      });
+      client.connect();
+    } catch (_) {}
   }
 
   @override
   void dispose() {
+    _reverbSub?.cancel();
+    _reverb?.dispose();
     _composerCtrl.dispose();
     _lockPriceCtrl.dispose();
     super.dispose();
@@ -246,9 +330,13 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     );
     if (confirmed == true && mounted) {
       final api = ref.read(apiClientProvider);
+      final billing = ref.read(nativeStoreBillingServiceProvider);
       await api.postJson(
         '/messages/${msg.publicId}/unlock',
-        data: {'provider': 'sandbox_web', 'auto_settle_sandbox': true},
+        data: {
+          'provider': billing.currentStore,
+          'auto_settle_sandbox': true,
+        },
       );
       await _loadMessages();
     }
@@ -365,8 +453,27 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                                         ),
                                       ],
                                     )
-                                  else
-                                    Text(m.body ?? ''),
+                                  else ...[
+                                    if (m.body != null && m.body!.isNotEmpty)
+                                      Text(m.body!),
+                                    for (final att in m.attachments)
+                                      if (att.playbackUrl.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 8),
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Image.network(
+                                              att.playbackUrl,
+                                              height: 160,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => const ListTile(
+                                                leading: Icon(Icons.attachment),
+                                                title: Text('Media attachment'),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -380,6 +487,17 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_otherTypingUser != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '@$_otherTypingUser is typing...',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ),
                   Row(
                     children: [
                       FilterChip(

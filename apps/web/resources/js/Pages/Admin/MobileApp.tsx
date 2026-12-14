@@ -395,23 +395,119 @@ export default function MobileApp({
                 )}
 
                 {['Branding', 'Push', 'Billing', 'Deep Links', 'Diagnostics'].includes(activeTab) && (
-                    <section className="cp-card p-6 space-y-3">
-                        <h2 className="text-lg font-bold">Mobile App — {activeTab}</h2>
-                        <p className="text-sm cp-text-muted">
-                            {activeTab === 'Branding' &&
-                                'Flutter consumes the active Branding / General semantic tokens via GET /api/v1/bootstrap ETag polling (<= 60s). Package IDs (com.huipper.creator_platform) and OS launcher icons are flagged as build-time assets.'}
-                            {activeTab === 'Push' &&
-                                'FCM / APNs push tokens are stored per UserDevice and wiped independently on session revocation without exposing private keys in bootstrap payloads.'}
-                            {activeTab === 'Billing' &&
-                                'Native StoreKit 2 and Google Play Billing per-creator catalog readiness states (inactive | pending | ready | error) activate in Milestone M3.'}
-                            {activeTab === 'Deep Links' &&
-                                'Universal Links (apple-app-site-association) and Android App Links (assetlinks.json) route through authentication and server entitlement checks before rendering protected content.'}
-                            {activeTab === 'Diagnostics' &&
-                                'Bootstrap endpoint health: Healthy (ETag conditional caching active, public client key isolation enforced).'}
-                        </p>
-                    </section>
+                    <MobileAppExtendedTab activeTab={activeTab} primaryClient={clients[0] ?? null} />
                 )}
             </div>
         </AdminLayout>
+    );
+}
+
+function MobileAppExtendedTab({
+    activeTab,
+    primaryClient,
+}: {
+    activeTab: string;
+    primaryClient: MobileClientRow | null;
+}) {
+    const [diagResult, setDiagResult] = useState<string | null>(null);
+    const [probing, setProbing] = useState(false);
+
+    const runBootstrapProbe = async () => {
+        if (!primaryClient) {
+            setDiagResult('Create a mobile client first to probe /api/v1/bootstrap.');
+            return;
+        }
+        setProbing(true);
+        try {
+            const res = await fetch('/api/v1/bootstrap', {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Mobile-Client-Key': primaryClient.client_key,
+                },
+            });
+            const etag = res.headers.get('ETag') ?? 'none';
+            const body = await res.json();
+            const version = body?.data?.config_version ?? '?';
+            setDiagResult(`HTTP ${res.status} • config_version=v${version} • ETag=${etag}`);
+        } catch {
+            setDiagResult('Bootstrap probe failed — verify API server reachability.');
+        } finally {
+            setProbing(false);
+        }
+    };
+
+    return (
+        <section className="cp-card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold">Mobile App — {activeTab}</h2>
+                <StatusChip label={primaryClient ? primaryClient.environment.toUpperCase() : 'NO CLIENT'} tone="primary" />
+            </div>
+
+            {activeTab === 'Branding' && (
+                <div className="space-y-3 text-sm">
+                    <p className="cp-text-muted">
+                        Flutter clients consume dynamic semantic tokens from <code>GET /api/v1/bootstrap</code> with ETag caching (&lt;= 60s foreground convergence). Native app icon and bundle IDs remain build-time assets.
+                    </p>
+                    <a href="/admin/branding" className="cp-btn-primary inline-flex rounded-[10px] px-4 py-2 text-xs font-semibold">
+                        Open Global Branding &amp; Asset Manager
+                    </a>
+                </div>
+            )}
+
+            {activeTab === 'Push' && (
+                <div className="space-y-3 text-sm">
+                    <p className="cp-text-muted">
+                        FCM HTTP v1 (RS256 OAuth2) and APNs HTTP/2 (ES256 JWT) transport dispatches device notifications via <code>POST /api/v1/devices/push-token</code> and automatically prunes invalid/unregistered tokens.
+                    </p>
+                    <a href="/admin/integrations" className="cp-btn-primary inline-flex rounded-[10px] px-4 py-2 text-xs font-semibold">
+                        Configure FCM &amp; APNs Credentials
+                    </a>
+                </div>
+            )}
+
+            {activeTab === 'Billing' && (
+                <div className="space-y-3 text-sm">
+                    <p className="cp-text-muted">
+                        StoreKit 2 (Apple App Store Server Notifications v2 JWS) and Google Play Billing (RTDN Pub/Sub) verify subscriptions, renewals, grace periods, and restores with INT-14 catalog gating.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        <a href="/admin/commerce" className="cp-btn-primary inline-flex rounded-[10px] px-4 py-2 text-xs font-semibold">
+                            Manage Store Catalog &amp; Gateways
+                        </a>
+                        <a href="/admin/integrations" className="cp-btn-secondary inline-flex rounded-[10px] px-4 py-2 text-xs font-semibold">
+                            Store API Keys
+                        </a>
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'Deep Links' && (
+                <div className="space-y-3 text-sm">
+                    <p className="cp-text-muted">
+                        Android App Links (<code>AndroidManifest.xml</code> autoVerify) and iOS Universal Links (<code>Info.plist</code> + <code>Runner.entitlements</code>) route creator profiles, posts, and live rooms through server entitlement checks.
+                    </p>
+                    <div className="rounded-[10px] border p-3 font-mono text-xs space-y-1" style={{ borderColor: 'var(--cp-border)' }}>
+                        <p>Android: {primaryClient?.website_origin ?? 'https://app.huipper.example'}/.well-known/assetlinks.json</p>
+                        <p>iOS: {primaryClient?.website_origin ?? 'https://app.huipper.example'}/.well-known/apple-app-site-association</p>
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'Diagnostics' && (
+                <div className="space-y-3 text-sm">
+                    <p className="cp-text-muted">
+                        Run a live probe against <code>GET /api/v1/bootstrap</code> using your active mobile client key to verify ETag headers, semantic branding payload, and version gates.
+                    </p>
+                    <Button type="button" loading={probing} onClick={runBootstrapProbe}>
+                        Run Live Bootstrap Probe
+                    </Button>
+                    {diagResult && (
+                        <div className="rounded-[10px] border p-3 font-mono text-xs" style={{ borderColor: 'var(--cp-border)' }}>
+                            {diagResult}
+                        </div>
+                    )}
+                </div>
+            )}
+        </section>
     );
 }

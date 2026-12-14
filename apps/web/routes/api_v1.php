@@ -48,6 +48,13 @@ Route::middleware(['mobile.client'])->group(function (): void {
 
         Route::get('/settings', [MobileAuthController::class, 'settings'])->name('settings.show');
         Route::patch('/settings', [MobileAuthController::class, 'updateSettings'])->name('settings.update');
+        Route::post('/settings/password', [MobileAuthController::class, 'updatePassword'])
+            ->middleware('throttle:10,1')
+            ->name('settings.password');
+        Route::post('/settings/email', [MobileAuthController::class, 'requestEmailChange'])
+            ->middleware('throttle:6,1')
+            ->name('settings.email');
+        Route::get('/account/safety', [MobileAuthController::class, 'safetyLists'])->name('account.safety');
         Route::get('/account/export', [MobileAuthController::class, 'exportPersonalData'])->name('account.export');
         Route::post('/account/deletion-request', [MobileAuthController::class, 'requestDeletion'])
             ->middleware('idempotent:account_deletion')

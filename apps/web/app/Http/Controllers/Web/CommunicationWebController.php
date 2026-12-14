@@ -85,9 +85,9 @@ class CommunicationWebController extends Controller
                     'call_type' => $call->call_type,
                     'status' => $call->status,
                     'is_callee' => $call->callee_user_id === $user->id,
-                    'video_upgrade_pending' => $call->video_upgrade_requested_by_user_id !== null && $call->call_type === 'audio',
-                    'video_upgrade_requested_by_other' => $call->video_upgrade_requested_by_user_id !== null
-                        && $call->video_upgrade_requested_by_user_id !== $user->id
+                    'video_upgrade_pending' => $call->video_upgrade_requested_by !== null && $call->call_type === 'audio',
+                    'video_upgrade_requested_by_other' => $call->video_upgrade_requested_by !== null
+                        && $call->video_upgrade_requested_by !== $user->id
                         && $call->call_type === 'audio',
                     'rtc' => $canMintToken ? $this->rtc->issueRtcToken($call->agora_channel_name, $user, 'publisher') : null,
                 ];

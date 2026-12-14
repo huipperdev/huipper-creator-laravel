@@ -344,4 +344,98 @@ class MobileAuthController extends Controller
 
         return ApiResponse::success($this->identityService->buildPersonalDataExport($user));
     }
+
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'confirmed', Password::min(10)->mixedCase()->numbers()],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! \Illuminate\Support\Facades\Hash::check($validated['current_password'], $user->password)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        $user->update(['password' => $validated['password']]);
+        $currentTokenId = $user->currentAccessToken()?->id;
+        $user->tokens()->when($currentTokenId, fn ($q) => $q->where('id', '!=', $currentTokenId))->delete();
+
+        return ApiResponse::success(['updated' => true, 'message' => 'Password updated and other sessions revoked.']);
+    }
+
+    public function requestEmailChange(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_email' => ['required', 'string', 'email', 'max:190'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! \Illuminate\Support\Facades\Hash::check($validated['current_password'], $user->password)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        $normalized = strtolower(trim($validated['new_email']));
+        if (User::query()->where('email_normalized', $normalized)->where('id', '!=', $user->id)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'new_email' => ['That email address is already in use.'],
+            ]);
+        }
+
+        $plainToken = \Illuminate\Support\Str::random(64);
+        $user->update([
+            'pending_email' => trim($validated['new_email']),
+            'pending_email_token_hash' => \Illuminate\Support\Facades\Hash::make($plainToken),
+            'pending_email_expires_at' => now()->utc()->addHours(24),
+        ]);
+
+        $confirmUrl = url("/settings/email/confirm/{$plainToken}");
+        $engagement = app(\App\Domains\Engagement\Services\NotificationAndSupportService::class);
+        $engagement->sendBrandedEmail($validated['new_email'], 'email_change_notice', [
+            'display_name' => $user->display_name,
+            'message_body' => 'Please confirm your new email address (expires in 24 hours).',
+            'action_url' => $confirmUrl,
+            'action_label' => 'Confirm Email',
+        ]);
+        $engagement->sendBrandedEmail($user->email, 'email_change_notice', [
+            'display_name' => $user->display_name,
+            'message_body' => "A request was made to change your email to {$validated['new_email']}.",
+            'action_url' => url('/settings'),
+            'action_label' => 'Review Account Security',
+        ]);
+
+        return ApiResponse::success(['pending_email' => $user->pending_email]);
+    }
+
+    public function safetyLists(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $blocked = \Illuminate\Support\Facades\DB::table('user_blocks')
+            ->join('users', 'users.id', '=', 'user_blocks.blocked_user_id')
+            ->where('user_blocks.blocker_user_id', $user->id)
+            ->orderByDesc('user_blocks.id')
+            ->get(['users.public_id', 'users.username', 'users.display_name'])
+            ->all();
+
+        $muted = \Illuminate\Support\Facades\DB::table('user_mutes')
+            ->join('users', 'users.id', '=', 'user_mutes.muted_user_id')
+            ->where('user_mutes.muter_user_id', $user->id)
+            ->orderByDesc('user_mutes.id')
+            ->get(['users.public_id', 'users.username', 'users.display_name'])
+            ->all();
+
+        return ApiResponse::success([
+            'blocked_users' => $blocked,
+            'muted_users' => $muted,
+        ]);
+    }
 }

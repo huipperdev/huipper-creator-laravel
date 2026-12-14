@@ -143,4 +143,122 @@ final class NativeStoreReceiptVerifier
             return [];
         }
     }
+
+    /**
+     * PRD Section 12 & 13: Parses Apple App Store Server Notifications v2 (`signedPayload` JWS)
+     * into a canonical subscription lifecycle event.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{event_kind: string, event_id: string, provider_subscription_id: string, period_end_ts: int|null}|null
+     */
+    public function parseAppleServerNotificationV2(array $payload): ?array
+    {
+        if (empty($payload['signedPayload']) || ! is_string($payload['signedPayload'])) {
+            return null;
+        }
+
+        $decoded = $this->decodeJwsPayload($payload['signedPayload']);
+        if ($decoded === null) {
+            return null;
+        }
+
+        $notifType = strtoupper((string) ($decoded['notificationType'] ?? ''));
+        $eventId = (string) ($decoded['notificationUUID'] ?? ('apple_'.\Illuminate\Support\Str::ulid()));
+        $data = is_array($decoded['data'] ?? null) ? $decoded['data'] : [];
+        $txInfo = is_string($data['signedTransactionInfo'] ?? null)
+            ? ($this->decodeJwsPayload($data['signedTransactionInfo']) ?? [])
+            : [];
+
+        $subId = (string) ($txInfo['originalTransactionId'] ?? $txInfo['transactionId'] ?? $data['originalTransactionId'] ?? '');
+        if ($subId === '') {
+            return null;
+        }
+
+        $expiresMs = isset($txInfo['expiresDate']) ? (int) $txInfo['expiresDate'] : null;
+        $periodEndTs = $expiresMs !== null && $expiresMs > 0 ? intdiv($expiresMs, 1000) : null;
+
+        $kind = match ($notifType) {
+            'DID_RENEW', 'SUBSCRIBED', 'OFFER_REDEEMED' => 'subscription_renewed',
+            'DID_FAIL_TO_RENEW', 'GRACE_PERIOD_EXPIRED' => 'subscription_grace',
+            'EXPIRED' => 'subscription_expired',
+            'REVOKE', 'REFUND' => 'subscription_revoked',
+            default => 'ignored',
+        };
+
+        return [
+            'event_kind' => $kind,
+            'event_id' => $eventId,
+            'provider_subscription_id' => $subId,
+            'period_end_ts' => $periodEndTs,
+        ];
+    }
+
+    /**
+     * PRD Section 12 & 13: Parses Google Play Real-Time Developer Notifications (Cloud Pub/Sub base64 envelope).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{event_kind: string, event_id: string, provider_subscription_id: string, period_end_ts: int|null}|null
+     */
+    public function parseGooglePlayRtdn(array $payload): ?array
+    {
+        $rawData = $payload['message']['data'] ?? null;
+        if (! is_string($rawData) || $rawData === '') {
+            return null;
+        }
+
+        $decodedBytes = base64_decode($rawData, true);
+        if ($decodedBytes === false) {
+            return null;
+        }
+
+        $envelope = json_decode($decodedBytes, true);
+        if (! is_array($envelope) || ! is_array($envelope['subscriptionNotification'] ?? null)) {
+            return null;
+        }
+
+        $subNotif = $envelope['subscriptionNotification'];
+        $purchaseToken = (string) ($subNotif['purchaseToken'] ?? '');
+        if ($purchaseToken === '') {
+            return null;
+        }
+
+        $type = (int) ($subNotif['notificationType'] ?? 0);
+        $kind = match ($type) {
+            1, 2, 4, 7 => 'subscription_renewed',
+            5, 6 => 'subscription_grace',
+            3, 13 => 'subscription_expired',
+            12 => 'subscription_revoked',
+            default => 'ignored',
+        };
+
+        return [
+            'event_kind' => $kind,
+            'event_id' => (string) ($payload['message']['messageId'] ?? ('play_'.\Illuminate\Support\Str::ulid())),
+            'provider_subscription_id' => $purchaseToken,
+            'period_end_ts' => null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function decodeJwsPayload(string $jws): ?array
+    {
+        $parts = explode('.', $jws);
+        if (count($parts) !== 3) {
+            return null;
+        }
+        $padded = strtr($parts[1], '-_', '+/');
+        $mod = strlen($padded) % 4;
+        if ($mod > 0) {
+            $padded .= str_repeat('=', 4 - $mod);
+        }
+        $json = base64_decode($padded, true);
+        if ($json === false) {
+            return null;
+        }
+        $decoded = json_decode($json, true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
 }

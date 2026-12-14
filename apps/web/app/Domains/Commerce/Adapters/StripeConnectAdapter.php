@@ -104,8 +104,17 @@ final class StripeConnectAdapter
                 default => 'Creator Platform Purchase',
             };
 
-            $session = $stripe->checkout->sessions->create([
-                'mode' => 'payment',
+            $isSubscription = $order->product_type === 'subscription';
+            $priceData = [
+                'currency' => strtolower($order->currency),
+                'unit_amount' => $order->gross_amount_minor,
+                'product_data' => [
+                    'name' => $label,
+                ],
+            ];
+
+            $sessionParams = [
+                'mode' => $isSubscription ? 'subscription' : 'payment',
                 'success_url' => $successUrl,
                 'cancel_url' => $cancelUrl,
                 'client_reference_id' => $order->public_id,
@@ -113,17 +122,26 @@ final class StripeConnectAdapter
                     'order_public_id' => $order->public_id,
                     'product_type' => $order->product_type,
                 ],
-                'line_items' => [[
-                    'quantity' => 1,
-                    'price_data' => [
-                        'currency' => strtolower($order->currency),
-                        'unit_amount' => $order->gross_amount_minor,
-                        'product_data' => [
-                            'name' => $label,
-                        ],
+            ];
+
+            if ($isSubscription) {
+                $planVersion = \App\Domains\Subscription\Models\SubscriptionPlanVersion::query()->find($order->product_ref_id);
+                $priceData['recurring'] = [
+                    'interval' => $planVersion?->interval === 'weekly' ? 'week' : 'month',
+                ];
+                $sessionParams['subscription_data'] = [
+                    'metadata' => [
+                        'order_public_id' => $order->public_id,
                     ],
-                ]],
-            ], [
+                ];
+            }
+
+            $sessionParams['line_items'] = [[
+                'quantity' => 1,
+                'price_data' => $priceData,
+            ]];
+
+            $session = $stripe->checkout->sessions->create($sessionParams, [
                 'idempotency_key' => 'cs_'.$order->public_id,
             ]);
 
@@ -209,6 +227,64 @@ final class StripeConnectAdapter
                 'reason_code' => (string) ($obj['reason'] ?? 'general'),
                 'actual_provider_fee_minor' => null,
                 'provider_subscription_id' => null,
+            ];
+        }
+
+        if ($type === 'invoice.paid') {
+            $lines = $obj['lines']['data'] ?? [];
+            $periodEnd = is_array($lines) && isset($lines[0]['period']['end']) ? (int) $lines[0]['period']['end'] : null;
+
+            return [
+                'event_kind' => 'subscription_renewed',
+                'event_id' => $eventId,
+                'order_public_id' => $orderPublicId,
+                'provider_transaction_id' => isset($obj['payment_intent']) ? (string) $obj['payment_intent'] : (string) ($obj['id'] ?? ''),
+                'provider_dispute_id' => null,
+                'reason_code' => null,
+                'actual_provider_fee_minor' => null,
+                'provider_subscription_id' => isset($obj['subscription']) ? (string) $obj['subscription'] : null,
+                'period_end_ts' => $periodEnd,
+            ];
+        }
+
+        if ($type === 'invoice.payment_failed') {
+            return [
+                'event_kind' => 'subscription_grace',
+                'event_id' => $eventId,
+                'order_public_id' => $orderPublicId,
+                'provider_transaction_id' => null,
+                'provider_dispute_id' => null,
+                'reason_code' => 'invoice_payment_failed',
+                'actual_provider_fee_minor' => null,
+                'provider_subscription_id' => isset($obj['subscription']) ? (string) $obj['subscription'] : null,
+            ];
+        }
+
+        if ($type === 'customer.subscription.deleted') {
+            return [
+                'event_kind' => 'subscription_expired',
+                'event_id' => $eventId,
+                'order_public_id' => $orderPublicId,
+                'provider_transaction_id' => null,
+                'provider_dispute_id' => null,
+                'reason_code' => 'subscription_deleted',
+                'actual_provider_fee_minor' => null,
+                'provider_subscription_id' => isset($obj['id']) ? (string) $obj['id'] : null,
+            ];
+        }
+
+        if ($type === 'account.updated') {
+            return [
+                'event_kind' => 'connect_account_updated',
+                'event_id' => $eventId,
+                'order_public_id' => null,
+                'provider_transaction_id' => null,
+                'provider_dispute_id' => null,
+                'reason_code' => null,
+                'actual_provider_fee_minor' => null,
+                'provider_subscription_id' => null,
+                'provider_account_ref' => isset($obj['id']) ? (string) $obj['id'] : null,
+                'payouts_enabled' => (bool) ($obj['payouts_enabled'] ?? false),
             ];
         }
 

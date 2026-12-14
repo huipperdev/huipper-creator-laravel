@@ -813,4 +813,125 @@ final readonly class CommerceCheckoutAndBillingService
             return $lockedDispute->fresh() ?? $lockedDispute;
         });
     }
+
+    /**
+     * PRD Sections 12 & 13: Idempotent recurring subscription lifecycle handler for Stripe, Apple v2, and Google Play RTDN.
+     */
+    public function processSubscriptionLifecycleEvent(
+        string $provider,
+        string $eventId,
+        string $eventKind,
+        string $providerSubscriptionId,
+        ?int $periodEndTimestamp = null,
+    ): ?Subscription {
+        return DB::transaction(function () use ($provider, $eventId, $eventKind, $providerSubscriptionId, $periodEndTimestamp): ?Subscription {
+            $inserted = DB::table('provider_webhook_events')->insertOrIgnore([
+                'provider' => $provider,
+                'provider_event_id' => $eventId,
+                'event_type' => $eventKind,
+                'payload' => json_encode([
+                    'provider_subscription_id' => $providerSubscriptionId,
+                    'period_end_ts' => $periodEndTimestamp,
+                ]),
+                'processing_status' => 'received',
+                'received_at_utc' => now()->utc(),
+            ]);
+
+            $sub = Subscription::query()
+                ->where('provider_subscription_id', $providerSubscriptionId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($inserted === 0 || $sub === null) {
+                return $sub;
+            }
+
+            $now = now()->utc();
+            if ($eventKind === 'subscription_renewed') {
+                $planVersion = SubscriptionPlanVersion::query()->find($sub->plan_version_id);
+                $defaultEnd = $planVersion?->interval === 'weekly'
+                    ? ($sub->current_period_end_utc ?? $now)->copy()->addWeek()
+                    : ($sub->current_period_end_utc ?? $now)->copy()->addMonth();
+                $newEnd = $periodEndTimestamp !== null && $periodEndTimestamp > $now->timestamp
+                    ? \Carbon\Carbon::createFromTimestampUTC($periodEndTimestamp)
+                    : $defaultEnd;
+
+                $sub->update([
+                    'status' => 'active',
+                    'provider_native_status' => 'active',
+                    'cancel_at_period_end' => false,
+                    'current_period_end_utc' => $newEnd,
+                    'paid_through_at_utc' => $newEnd,
+                ]);
+
+                Entitlement::query()
+                    ->where('user_id', $sub->fan_user_id)
+                    ->where('creator_user_id', $sub->creator_user_id)
+                    ->where('grant_type', 'subscription')
+                    ->update(['status' => 'active', 'expires_at_utc' => $newEnd]);
+            } elseif ($eventKind === 'subscription_grace') {
+                $sub->update([
+                    'status' => 'grace',
+                    'provider_native_status' => 'past_due',
+                ]);
+
+                Entitlement::query()
+                    ->where('user_id', $sub->fan_user_id)
+                    ->where('creator_user_id', $sub->creator_user_id)
+                    ->where('grant_type', 'subscription')
+                    ->where('status', 'active')
+                    ->update(['status' => 'grace']);
+            } elseif (in_array($eventKind, ['subscription_expired', 'subscription_revoked'], true)) {
+                $nextStatus = $eventKind === 'subscription_revoked' ? 'revoked' : 'expired';
+                $sub->update([
+                    'status' => $nextStatus,
+                    'provider_native_status' => $nextStatus,
+                ]);
+
+                Entitlement::query()
+                    ->where('user_id', $sub->fan_user_id)
+                    ->where('creator_user_id', $sub->creator_user_id)
+                    ->where('grant_type', 'subscription')
+                    ->whereIn('status', ['active', 'grace'])
+                    ->update([
+                        'status' => 'revoked',
+                        'revoked_at_utc' => $now,
+                        'revoke_reason' => "Provider lifecycle event: {$eventKind}",
+                    ]);
+            }
+
+            DB::table('provider_webhook_events')
+                ->where('provider', $provider)
+                ->where('provider_event_id', $eventId)
+                ->update(['processing_status' => 'processed', 'processed_at_utc' => $now]);
+
+            return $sub->fresh() ?? $sub;
+        });
+    }
+
+    /**
+     * PRD Section 15: Automatically verifies creator Stripe Connect Express payout destination on `account.updated`.
+     */
+    public function handleConnectAccountUpdated(string $providerAccountRef, bool $payoutsEnabled): ?\App\Domains\Payout\Models\PayoutDestination
+    {
+        $dest = \App\Domains\Payout\Models\PayoutDestination::query()
+            ->where('provider_account_ref', $providerAccountRef)
+            ->first();
+
+        if ($dest === null) {
+            return null;
+        }
+
+        $dest->update([
+            'verification_status' => $payoutsEnabled ? 'verified' : 'pending',
+        ]);
+
+        \App\Domains\Creator\Models\CreatorProfile::query()
+            ->where('user_id', $dest->creator_user_id)
+            ->update([
+                'payout_onboarding_status' => $payoutsEnabled ? 'eligible' : 'in_progress',
+            ]);
+
+        return $dest->fresh() ?? $dest;
+    }
 }
