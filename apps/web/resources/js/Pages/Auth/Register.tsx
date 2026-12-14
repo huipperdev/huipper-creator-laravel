@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
+import { Eye, EyeOff } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +25,9 @@ export default function Register({
         referral_code: referralCode ?? '',
         intended: intended ?? '',
     });
+
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -91,30 +95,49 @@ export default function Register({
                             id="password"
                             label="Password"
                             required
-                            helpText="10+ chars, mixed case & number."
                             error={errors.password}
                         >
-                            <input
-                                id="password"
-                                type="password"
-                                autoComplete="new-password"
-                                required
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                                className="cp-input"
-                            />
+                            <div className="relative">
+                                <input
+                                    id="password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    autoComplete="new-password"
+                                    required
+                                    value={data.password}
+                                    onChange={(e) => setData('password', e.target.value)}
+                                    className="cp-input pr-10"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword((prev) => !prev)}
+                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-md cp-text-muted hover:opacity-80"
+                                >
+                                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </button>
+                            </div>
                         </FormField>
 
                         <FormField id="password_confirmation" label="Confirm password" required>
-                            <input
-                                id="password_confirmation"
-                                type="password"
-                                autoComplete="new-password"
-                                required
-                                value={data.password_confirmation}
-                                onChange={(e) => setData('password_confirmation', e.target.value)}
-                                className="cp-input"
-                            />
+                            <div className="relative">
+                                <input
+                                    id="password_confirmation"
+                                    type={showConfirmPassword ? 'text' : 'password'}
+                                    autoComplete="new-password"
+                                    required
+                                    value={data.password_confirmation}
+                                    onChange={(e) => setData('password_confirmation', e.target.value)}
+                                    className="cp-input pr-10"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-md cp-text-muted hover:opacity-80"
+                                >
+                                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </button>
+                            </div>
                         </FormField>
                     </div>
 

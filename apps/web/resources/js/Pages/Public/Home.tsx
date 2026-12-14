@@ -1,13 +1,20 @@
 import React, { useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, ArrowUpRight, CheckCircle2, Lock } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Flame, Heart, Lock, MessageCircle, Play, Radio, ShieldCheck, Users } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
+import { resolveCreatorCover } from '@/lib/creatorVisuals';
 import type { SharedPageProps } from '@/types/platform';
 
 interface FeaturedCreator {
     public_id: string;
     display_name: string;
     username: string;
+    headline?: string | null;
+    followers_count?: number;
+    posts_count?: number;
+    is_currently_live?: boolean;
+    is_verified_badge?: boolean;
+    profile_mode?: string;
 }
 
 export default function Home({ featuredCreators }: { featuredCreators: FeaturedCreator[] }) {
@@ -16,207 +23,352 @@ export default function Home({ featuredCreators }: { featuredCreators: FeaturedC
 
     return (
         <PublicLayout>
-            <div className="space-y-14 pb-8">
-                <section className="grid gap-10 pt-2 pb-10 border-b lg:grid-cols-12 lg:items-center" style={{ borderColor: 'var(--cp-border)' }}>
-                    <div className="lg:col-span-7 space-y-6">
-                        <p className="cp-mono text-xs cp-text-muted">
-                            {branding.app_name} · Creator Membership Platform
-                        </p>
-                        <h1 className="text-3xl font-medium tracking-[-0.028em] sm:text-[44px] leading-[1.1]">
-                            Direct memberships and live sessions with independent creators
+            <div className="space-y-16 pb-10">
+                <section className="grid gap-10 pt-4 pb-6 lg:grid-cols-12 lg:items-center">
+                    <div className="lg:col-span-6 space-y-6">
+                        <div
+                            className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium cp-glass"
+                            style={{ borderColor: 'var(--cp-border)' }}
+                        >
+                            <span className="h-2 w-2 rounded-full animate-pulse" style={{ backgroundColor: 'var(--cp-primary)' }} />
+                            <span>Exclusive Creator Club & Live Studio</span>
+                        </div>
+
+                        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl lg:text-[52px] leading-[1.06]">
+                            Sign up to support and unlock{' '}
+                            <span style={{ color: 'var(--cp-primary)' }}>your favorite creators</span>
                         </h1>
-                        <p className="max-w-xl text-base cp-text-muted leading-relaxed">
-                            Follow creators for free updates, subscribe weekly or monthly for member posts and stories,
-                            purchase individual releases, and join one-to-one chats or live broadcasts.
+
+                        <p className="max-w-xl text-base sm:text-lg cp-text-muted leading-relaxed">
+                            Subscribe weekly or monthly for members-only drops, unlock pay-per-view releases, message creators
+                            1-on-1, and join private live streams and video calls.
                         </p>
+
                         <div className="flex flex-wrap items-center gap-3 pt-1">
                             {auth.user ? (
                                 <Link
                                     href="/feed"
-                                    className="cp-btn-primary inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-5 text-sm font-medium"
+                                    className="cp-btn-primary cp-glow-primary inline-flex min-h-[46px] items-center gap-2 rounded-full px-7 text-sm font-semibold"
                                 >
-                                    <span>Open feed</span>
-                                    <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+                                    <span>Open My Feed</span>
+                                    <ArrowRight className="h-4 w-4" />
                                 </Link>
                             ) : (
                                 <>
                                     <Link
                                         href="/register"
-                                        className="cp-btn-primary inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-5 text-sm font-medium"
+                                        className="cp-btn-primary cp-glow-primary inline-flex min-h-[46px] items-center gap-2 rounded-full px-7 text-sm font-semibold"
                                     >
-                                        <span>Create free account</span>
-                                        <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+                                        <span>Create Free Account</span>
+                                        <ArrowRight className="h-4 w-4" />
                                     </Link>
                                     <Link
                                         href="/discover"
-                                        className="cp-btn-secondary inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-4 text-sm font-medium"
+                                        className="cp-btn-secondary inline-flex min-h-[46px] items-center gap-2 rounded-full px-6 text-sm font-semibold"
                                     >
-                                        <span>Browse creators</span>
+                                        <span>Explore Creators</span>
                                     </Link>
                                 </>
                             )}
                         </div>
+
+                        <div className="flex flex-wrap items-center gap-5 pt-2 text-xs cp-text-muted">
+                            <div className="flex -space-x-2.5">
+                                {[
+                                    '/images/showcase/cover-culinary.jpg',
+                                    '/images/showcase/cover-beats.jpg',
+                                    '/images/showcase/cover-atelier.jpg',
+                                    '/images/showcase/hero-studio.jpg',
+                                ].map((src, idx) => (
+                                    <img
+                                        key={src}
+                                        src={src}
+                                        alt={`Showcase creator ${idx + 1}`}
+                                        className="h-8 w-8 rounded-full object-cover border-2"
+                                        style={{ borderColor: 'var(--cp-surface)' }}
+                                    />
+                                ))}
+                            </div>
+                            <span>
+                                <strong style={{ color: 'var(--cp-text-primary)' }}>Direct payouts</strong> · Verified badges ·{' '}
+                                <span className="cp-mono">{branding.app_name}</span>
+                            </span>
+                        </div>
                     </div>
 
-                    <div className="lg:col-span-5">
-                        <div className="cp-card p-5 space-y-4">
-                            <div className="flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <div
-                                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium"
+                    <div className="lg:col-span-6">
+                        <div className="cp-card overflow-hidden cp-card-lift">
+                            <div className="relative h-44 sm:h-52 w-full overflow-hidden">
+                                <img
+                                    src="/images/showcase/hero-studio.jpg"
+                                    alt="Creator Studio Cover"
+                                    className="h-full w-full object-cover"
+                                />
+                                <div
+                                    className="absolute inset-0"
+                                    style={{
+                                        background:
+                                            'linear-gradient(to top, var(--cp-surface-elevated) 5%, transparent 75%)',
+                                    }}
+                                />
+                                <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
+                                    <span
+                                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold"
                                         style={{
-                                            backgroundColor: 'var(--cp-primary-subtle)',
-                                            color: 'var(--cp-link)',
+                                            backgroundColor: 'var(--cp-error)',
+                                            color: 'var(--cp-on-primary)',
                                         }}
                                     >
-                                        N
+                                        <Radio className="h-3 w-3 animate-pulse" />
+                                        <span>LIVE NOW</span>
+                                    </span>
+                                    <span
+                                        className="cp-glass rounded-full px-3 py-1 text-[11px] font-medium cp-mono"
+                                    >
+                                        142 Posts · 48 Videos
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="px-5 pb-5 space-y-4">
+                                <div className="flex items-end justify-between gap-3 -mt-10 relative z-10">
+                                    <div className="flex items-end gap-3 min-w-0">
+                                        <div className="cp-story-ring shrink-0">
+                                            <img
+                                                src="/images/showcase/cover-atelier.jpg"
+                                                alt="Nadia Atelier"
+                                                className="h-16 w-16 rounded-full object-cover border-2"
+                                                style={{ borderColor: 'var(--cp-surface-elevated)' }}
+                                            />
+                                        </div>
+                                        <div className="pb-1 min-w-0">
+                                            <p className="text-base font-semibold inline-flex items-center gap-1.5 truncate">
+                                                <span>Nadia Atelier</span>
+                                                <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--cp-link)' }} />
+                                            </p>
+                                            <p className="cp-mono text-xs cp-text-muted truncate">@nadia_atelier</p>
+                                        </div>
                                     </div>
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-medium inline-flex items-center gap-1.5 truncate">
-                                            <span>Nadia Atelier</span>
-                                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--cp-link)' }} strokeWidth={1.5} />
+                                    <Link
+                                        href={auth.user ? '/discover' : '/register'}
+                                        className="cp-btn-primary rounded-full px-4 py-1.5 text-xs font-semibold shrink-0"
+                                    >
+                                        Subscribe
+                                    </Link>
+                                </div>
+
+                                <div
+                                    className="grid grid-cols-2 gap-1.5 rounded-full border p-1"
+                                    style={{ borderColor: 'var(--cp-border)', backgroundColor: 'var(--cp-surface)' }}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => setBillingPreview('weekly')}
+                                        className={`rounded-full px-4 py-2 text-center text-xs transition-all ${
+                                            billingPreview === 'weekly'
+                                                ? 'cp-btn-primary font-semibold'
+                                                : 'cp-text-muted font-medium'
+                                        }`}
+                                    >
+                                        Weekly · <span className="cp-mono">$4.50/wk</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setBillingPreview('monthly')}
+                                        className={`rounded-full px-4 py-2 text-center text-xs transition-all ${
+                                            billingPreview === 'monthly'
+                                                ? 'cp-btn-primary font-semibold'
+                                                : 'cp-text-muted font-medium'
+                                        }`}
+                                    >
+                                        Monthly · <span className="cp-mono">$14.00/mo</span>
+                                    </button>
+                                </div>
+
+                                <div className="cp-locked-stage h-40 flex items-center justify-center p-4">
+                                    <img
+                                        src="/images/showcase/cover-beats.jpg"
+                                        alt="Locked release preview"
+                                        className="absolute inset-0 h-full w-full object-cover blur-md scale-110 opacity-45"
+                                    />
+                                    <div className="cp-glass relative z-10 rounded-[14px] px-5 py-3.5 text-center space-y-2 max-w-xs w-full">
+                                        <div
+                                            className="mx-auto flex h-9 w-9 items-center justify-center rounded-full"
+                                            style={{ backgroundColor: 'var(--cp-primary-subtle)', color: 'var(--cp-primary)' }}
+                                        >
+                                            <Lock className="h-4 w-4" />
+                                        </div>
+                                        <p className="text-xs font-semibold">
+                                            Afterhours Studio Session #42 · 4 Photos & 2 Videos
                                         </p>
-                                        <p className="cp-mono text-xs cp-text-muted truncate">@nadia_atelier</p>
+                                        <p className="cp-mono text-[11px] cp-text-muted">
+                                            Unlocked on {billingPreview} tier or $6.00 PPV
+                                        </p>
                                     </div>
                                 </div>
-                                <span
-                                    className="inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-[11px] font-medium cp-mono shrink-0"
-                                    style={{ borderColor: 'var(--cp-border)', color: 'var(--cp-text-primary)' }}
-                                >
-                                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--cp-error)' }} />
-                                    Live
-                                </span>
-                            </div>
 
-                            <div
-                                className="grid grid-cols-2 gap-1 rounded-[10px] border p-1"
-                                style={{ borderColor: 'var(--cp-border)', backgroundColor: 'var(--cp-surface)' }}
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => setBillingPreview('weekly')}
-                                    className={`rounded-[7px] px-3 py-1.5 text-left transition-colors ${
-                                        billingPreview === 'weekly' ? 'cp-card font-medium' : 'cp-text-muted'
-                                    }`}
-                                >
-                                    <span className="block text-[11px]">Weekly</span>
-                                    <span className="cp-mono text-xs" style={{ color: 'var(--cp-text-primary)' }}>
-                                        $4.50 / wk
+                                <div className="flex items-center justify-between text-xs cp-text-muted pt-1">
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Heart className="h-4 w-4" style={{ color: 'var(--cp-primary)' }} />
+                                        <span className="cp-mono">1.4k</span>
                                     </span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setBillingPreview('monthly')}
-                                    className={`rounded-[7px] px-3 py-1.5 text-left transition-colors ${
-                                        billingPreview === 'monthly' ? 'cp-card font-medium' : 'cp-text-muted'
-                                    }`}
-                                >
-                                    <span className="block text-[11px]">Monthly</span>
-                                    <span className="cp-mono text-xs" style={{ color: 'var(--cp-text-primary)' }}>
-                                        $14.00 / mo
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <MessageCircle className="h-4 w-4" />
+                                        <span>1:1 DMs Open</span>
                                     </span>
-                                </button>
-                            </div>
-
-                            <div className="cp-card-subtle p-3.5 space-y-2">
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                    <span className="inline-flex items-center gap-1.5 font-medium">
-                                        <Lock className="h-3.5 w-3.5 cp-text-muted" strokeWidth={1.5} />
-                                        <span>Release #42 · Print zine & raw stems</span>
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Play className="h-3.5 w-3.5" />
+                                        <span>HD Clips</span>
                                     </span>
-                                    <span className="cp-mono text-[11px] cp-text-muted">PPV $6</span>
                                 </div>
-                                <p className="text-xs cp-text-muted leading-relaxed">
-                                    Included with {billingPreview} membership or unlocked individually in one click.
-                                </p>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <section aria-labelledby="capabilities-heading" className="space-y-5">
-                    <div className="flex items-baseline justify-between gap-4">
-                        <h2 id="capabilities-heading" className="text-base font-medium">
-                            How access works
-                        </h2>
-                        <span className="cp-mono text-xs cp-text-muted">Transparent rules, zero guesswork</span>
-                    </div>
-                    <div
-                        className="grid border-y sm:grid-cols-3 sm:divide-x divide-y sm:divide-y-0"
-                        style={{ borderColor: 'var(--cp-border)' }}
-                    >
-                        <div className="py-5 sm:pr-6 space-y-1.5" style={{ borderColor: 'var(--cp-border)' }}>
-                            <p className="cp-mono text-xs cp-text-muted">01 /</p>
-                            <h3 className="text-sm font-medium">Clear memberships</h3>
-                            <p className="text-sm cp-text-muted leading-relaxed">
-                                Follow for free, subscribe weekly or monthly with identical member access, or purchase individual posts.
+                <section aria-labelledby="featured-creators-heading" className="space-y-6">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <p className="cp-mono text-xs font-medium" style={{ color: 'var(--cp-primary)' }}>
+                                TRENDING ON {branding.app_name.toUpperCase()}
                             </p>
+                            <h2 id="featured-creators-heading" className="text-2xl font-semibold tracking-tight mt-0.5">
+                                Featured Creators
+                            </h2>
                         </div>
-                        <div className="py-5 sm:px-6 space-y-1.5" style={{ borderColor: 'var(--cp-border)' }}>
-                            <p className="cp-mono text-xs cp-text-muted">02 /</p>
-                            <h3 className="text-sm font-medium">Direct messaging</h3>
-                            <p className="text-sm cp-text-muted leading-relaxed">
-                                Persistent one-to-one creator threads with upfront pricing and cross-device unread sync.
-                            </p>
-                        </div>
-                        <div className="py-5 sm:pl-6 space-y-1.5" style={{ borderColor: 'var(--cp-border)' }}>
-                            <p className="cp-mono text-xs cp-text-muted">03 /</p>
-                            <h3 className="text-sm font-medium">Live and private calls</h3>
-                            <p className="text-sm cp-text-muted leading-relaxed">
-                                Scheduled or instant live broadcasts and free audio or video calls on web, Android, and iOS.
-                            </p>
-                        </div>
-                    </div>
-                </section>
-
-                <section aria-labelledby="featured-creators-heading" className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <h2 id="featured-creators-heading" className="text-base font-medium">
-                            Featured creators
-                        </h2>
-                        <Link href="/discover" className="text-sm font-medium cp-link inline-flex items-center gap-1">
-                            <span>View directory</span>
-                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <Link
+                            href="/discover"
+                            className="cp-btn-secondary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+                        >
+                            <span>Browse all creators</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                     </div>
+
                     {featuredCreators.length === 0 ? (
-                        <div className="cp-card p-8 text-center space-y-1.5">
+                        <div className="cp-card p-10 text-center space-y-2">
+                            <Users className="mx-auto h-7 w-7 cp-text-muted" />
                             <p className="text-sm font-medium">No featured creators yet</p>
                             <p className="text-sm cp-text-muted">
                                 Approved public creator profiles appear here once onboarded.
                             </p>
                         </div>
                     ) : (
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {featuredCreators.map((creator) => (
-                                <Link
-                                    key={creator.public_id}
-                                    href={`/c/${creator.username}`}
-                                    className="cp-card p-4 flex items-center justify-between gap-3 hover:opacity-90 transition-opacity"
-                                >
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <div
-                                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium"
-                                            style={{
-                                                backgroundColor: 'var(--cp-primary-subtle)',
-                                                color: 'var(--cp-link)',
-                                            }}
-                                        >
-                                            {creator.display_name.slice(0, 1).toUpperCase()}
+                        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                            {featuredCreators.map((creator) => {
+                                const coverSrc = resolveCreatorCover(creator.username);
+                                return (
+                                    <article key={creator.public_id} className="cp-card cp-card-lift overflow-hidden flex flex-col justify-between">
+                                        <div>
+                                            <div className="relative h-28 w-full overflow-hidden">
+                                                <img
+                                                    src={coverSrc}
+                                                    alt={`${creator.display_name} cover`}
+                                                    className="h-full w-full object-cover"
+                                                />
+                                                <div
+                                                    className="absolute inset-0"
+                                                    style={{
+                                                        background:
+                                                            'linear-gradient(to top, var(--cp-surface-elevated) 2%, transparent 72%)',
+                                                    }}
+                                                />
+                                                {creator.is_currently_live && (
+                                                    <span
+                                                        className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                                                        style={{
+                                                            backgroundColor: 'var(--cp-error)',
+                                                            color: 'var(--cp-on-primary)',
+                                                        }}
+                                                    >
+                                                        <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
+                                                        LIVE
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="px-5 pb-4">
+                                                <div className="-mt-9 relative z-10 flex items-end justify-between gap-2">
+                                                    <img
+                                                        src={coverSrc}
+                                                        alt={creator.display_name}
+                                                        className="h-16 w-16 rounded-full object-cover border-4"
+                                                        style={{ borderColor: 'var(--cp-surface-elevated)' }}
+                                                    />
+                                                    <span
+                                                        className="cp-mono rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+                                                        style={{ borderColor: 'var(--cp-border)', backgroundColor: 'var(--cp-surface)' }}
+                                                    >
+                                                        {creator.profile_mode === 'subscription' ? 'Subscription' : 'Free'}
+                                                    </span>
+                                                </div>
+                                                <div className="mt-3 space-y-1">
+                                                    <h3 className="text-base font-semibold inline-flex items-center gap-1.5 truncate max-w-full">
+                                                        <span className="truncate">{creator.display_name}</span>
+                                                        <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--cp-link)' }} />
+                                                    </h3>
+                                                    <p className="cp-mono text-xs cp-text-muted truncate">@{creator.username}</p>
+                                                    {creator.headline && (
+                                                        <p className="text-xs cp-text-muted line-clamp-2 pt-1 leading-relaxed">
+                                                            {creator.headline}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div className="min-w-0">
-                                            <p className="text-sm font-medium inline-flex items-center gap-1.5 truncate">
-                                                <span className="truncate">{creator.display_name}</span>
-                                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--cp-link)' }} strokeWidth={1.5} />
-                                            </p>
-                                            <p className="cp-mono text-xs cp-text-muted truncate">@{creator.username}</p>
+                                        <div className="px-5 pb-5">
+                                            <Link
+                                                href={`/c/${creator.username}`}
+                                                className="cp-btn-primary inline-flex min-h-[40px] w-full items-center justify-center rounded-full text-xs font-semibold"
+                                            >
+                                                View Profile & Posts
+                                            </Link>
                                         </div>
-                                    </div>
-                                    <ArrowUpRight className="h-4 w-4 cp-text-muted shrink-0" strokeWidth={1.5} />
-                                </Link>
-                            ))}
+                                    </article>
+                                );
+                            })}
                         </div>
                     )}
+                </section>
+
+                <section aria-labelledby="capabilities-heading" className="grid gap-4 sm:grid-cols-3">
+                    <div className="cp-card p-6 space-y-3">
+                        <div
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-full"
+                            style={{ backgroundColor: 'var(--cp-primary-subtle)', color: 'var(--cp-primary)' }}
+                        >
+                            <Flame className="h-5 w-5" />
+                        </div>
+                        <h3 id="capabilities-heading" className="text-base font-semibold">
+                            Subscriptions & Instant PPV
+                        </h3>
+                        <p className="text-sm cp-text-muted leading-relaxed">
+                            Follow free updates, unlock weekly or monthly VIP feeds, or buy exclusive individual releases anytime.
+                        </p>
+                    </div>
+                    <div className="cp-card p-6 space-y-3">
+                        <div
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-full"
+                            style={{ backgroundColor: 'var(--cp-primary-subtle)', color: 'var(--cp-primary)' }}
+                        >
+                            <MessageCircle className="h-5 w-5" />
+                        </div>
+                        <h3 className="text-base font-semibold">Direct 1-to-1 Messaging</h3>
+                        <p className="text-sm cp-text-muted leading-relaxed">
+                            Send private messages, unlock paid media drops in chat, and chat across web and mobile in real time.
+                        </p>
+                    </div>
+                    <div className="cp-card p-6 space-y-3">
+                        <div
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-full"
+                            style={{ backgroundColor: 'var(--cp-primary-subtle)', color: 'var(--cp-primary)' }}
+                        >
+                            <ShieldCheck className="h-5 w-5" />
+                        </div>
+                        <h3 className="text-base font-semibold">Live Streams & Video Calls</h3>
+                        <p className="text-sm cp-text-muted leading-relaxed">
+                            Join HD live broadcasts with real-time chat or start direct audio and video calls with verified creators.
+                        </p>
+                    </div>
                 </section>
             </div>
         </PublicLayout>

@@ -20,20 +20,19 @@ function PublicShell({
     const metaDesc = description ?? branding.meta_description;
 
     return (
-        <div className="min-h-screen flex flex-col cp-surface">
+        <div className="min-h-screen flex flex-col cp-surface cp-hero-glow">
             <Head title={pageTitle}>
                 <meta name="description" content={metaDesc} />
                 {!seo.noindex && <link rel="canonical" href={seo.canonicalUrl} />}
             </Head>
 
             <header
-                className="sticky top-0 z-30 border-b backdrop-blur-sm"
+                className="sticky top-0 z-30 border-b cp-glass"
                 style={{
-                    backgroundColor: 'color-mix(in srgb, var(--cp-surface-elevated) 92%, transparent)',
                     borderColor: 'var(--cp-border)',
                 }}
             >
-                <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+                <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
                     <div className="flex items-center gap-7">
                         <Link href="/" className="flex items-center gap-2.5 text-base font-medium tracking-tight">
                             <BrandMark size={24} />
@@ -89,7 +88,7 @@ function PublicShell({
                                 </Link>
                                 <Link
                                     href="/register"
-                                    className="cp-btn-primary inline-flex min-h-[36px] items-center rounded-[8px] px-3.5 text-sm font-medium"
+                                    className="cp-btn-primary cp-glow-primary inline-flex min-h-[38px] items-center rounded-full px-5 text-sm font-semibold"
                                 >
                                     Sign up
                                 </Link>

@@ -39,11 +39,13 @@ class WorkspaceController extends Controller
         /** @var User $viewer */
         $viewer = $request->user();
         $feed = $this->socialGraph->buildFollowingFeed($viewer, $request->query('cursor'), 15);
+        $suggestedCreators = array_slice($this->socialGraph->discoverCreators($viewer, []), 0, 5);
 
         return Inertia::render('Workspace/Feed', [
             'posts' => $feed['posts'],
             'storyGroups' => $feed['story_groups'],
             'nextCursor' => $feed['next_cursor'],
+            'suggestedCreators' => $suggestedCreators,
         ]);
     }
 

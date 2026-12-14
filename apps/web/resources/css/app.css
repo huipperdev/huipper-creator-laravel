@@ -210,6 +210,50 @@
     background-color: color-mix(in srgb, var(--cp-text-primary) 2%, transparent);
 }
 
+.cp-hero-glow {
+    background:
+        radial-gradient(900px circle at 15% 10%, color-mix(in srgb, var(--cp-primary) 16%, transparent), transparent 55%),
+        radial-gradient(700px circle at 85% 20%, color-mix(in srgb, var(--cp-link) 12%, transparent), transparent 50%);
+}
+
+.cp-glass {
+    background-color: color-mix(in srgb, var(--cp-surface-elevated) 78%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid color-mix(in srgb, var(--cp-text-primary) 12%, var(--cp-border));
+}
+
+.cp-glow-primary {
+    box-shadow: 0 8px 26px -6px color-mix(in srgb, var(--cp-primary) 48%, transparent);
+}
+
+.cp-card-lift {
+    transition: transform 200ms var(--cp-ease), border-color 200ms var(--cp-ease), box-shadow 200ms var(--cp-ease);
+}
+
+.cp-card-lift:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--cp-primary) 40%, var(--cp-border));
+    box-shadow: 0 12px 28px -12px color-mix(in srgb, var(--cp-primary) 22%, transparent);
+}
+
+.cp-story-ring {
+    padding: 2.5px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, var(--cp-primary), color-mix(in srgb, var(--cp-primary) 45%, var(--cp-error) 55%));
+}
+
+.cp-locked-stage {
+    position: relative;
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--cp-primary) 22%, var(--cp-border));
+    background:
+        radial-gradient(circle at 18% 22%, color-mix(in srgb, var(--cp-primary) 28%, transparent), transparent 52%),
+        radial-gradient(circle at 82% 78%, color-mix(in srgb, var(--cp-link) 24%, transparent), transparent 56%),
+        color-mix(in srgb, var(--cp-surface-elevated) 88%, var(--cp-primary));
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

@@ -93,7 +93,7 @@ class WebAuthController extends Controller
                     $fail('Unable to register with these details. Please sign in or reset your password.');
                 }
             }],
-            'password' => ['required', 'confirmed', Password::min(10)->mixedCase()->numbers()],
+            'password' => ['required', 'string', 'min:1', 'confirmed'],
             'age_confirmed' => ['required', 'accepted'],
             'terms_accepted' => ['required', 'accepted'],
             'marketing_opt_in' => ['sometimes', 'boolean'],
@@ -190,7 +190,7 @@ class WebAuthController extends Controller
         $validated = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'string', 'email'],
-            'password' => ['required', 'confirmed', Password::min(10)->mixedCase()->numbers()],
+            'password' => ['required', 'string', 'min:1', 'confirmed'],
         ]);
 
         $normalized = strtolower(trim($validated['email']));

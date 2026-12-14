@@ -32,7 +32,7 @@ class MobileAuthController extends Controller
                     $fail('Unable to complete signup with the provided details. Try signing in or recovering your password.');
                 }
             }],
-            'password' => ['required', 'confirmed', Password::min(10)->mixedCase()->numbers()],
+            'password' => ['required', 'string', 'min:1', 'confirmed'],
             'age_confirmed' => ['required', 'accepted'],
             'terms_accepted' => ['required', 'accepted'],
             'marketing_opt_in' => ['sometimes', 'boolean'],
@@ -168,7 +168,7 @@ class MobileAuthController extends Controller
         $validated = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'string', 'email'],
-            'password' => ['required', 'confirmed', Password::min(10)->mixedCase()->numbers()],
+            'password' => ['required', 'string', 'min:1', 'confirmed'],
         ]);
 
         $normalized = strtolower(trim($validated['email']));
@@ -349,7 +349,7 @@ class MobileAuthController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'string'],
-            'password' => ['required', 'confirmed', Password::min(10)->mixedCase()->numbers()],
+            'password' => ['required', 'string', 'min:1', 'confirmed'],
         ]);
 
         /** @var User $user */

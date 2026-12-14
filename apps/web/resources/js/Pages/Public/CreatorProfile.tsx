@@ -5,6 +5,7 @@ import { PublicLayout } from '@/layouts/PublicLayout';
 import { PostCard, type SerializedPost } from '@/components/content/PostCard';
 import { Button } from '@/components/ui/Button';
 import { StatusChip } from '@/components/ui/FormField';
+import { resolveCreatorCover } from '@/lib/creatorVisuals';
 import type { SharedPageProps } from '@/types/platform';
 
 interface CreatorPlanItem {
@@ -89,6 +90,9 @@ export default function CreatorProfile({
         router.post(`/messages/open/${creator.public_id}`);
     };
 
+    const resolvedCover = resolveCreatorCover(creator.username, creator.cover_url);
+    const resolvedAvatar = creator.avatar_url || resolvedCover;
+
     return (
         <PublicLayout
             title={`${creator.display_name} (@${creator.username})`}
@@ -96,36 +100,48 @@ export default function CreatorProfile({
         >
             <div className="mx-auto max-w-3xl space-y-6">
                 <section className="cp-card overflow-hidden">
-                    {creator.cover_url && (
-                        <div className="h-44 w-full overflow-hidden border-b" style={{ borderColor: 'var(--cp-border)' }}>
-                            <img
-                                src={creator.cover_url}
-                                alt={`${creator.display_name} cover`}
-                                className="h-full w-full object-cover"
-                            />
-                        </div>
-                    )}
-                    <div className="p-6 space-y-5">
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div className="flex items-center gap-4">
-                                {creator.avatar_url ? (
+                    <div className="relative h-48 sm:h-56 w-full overflow-hidden border-b" style={{ borderColor: 'var(--cp-border)' }}>
+                        <img
+                            src={resolvedCover}
+                            alt={`${creator.display_name} cover`}
+                            className="h-full w-full object-cover"
+                        />
+                        <div
+                            className="absolute inset-0"
+                            style={{
+                                background:
+                                    'linear-gradient(to top, var(--cp-surface-elevated) 4%, transparent 65%)',
+                            }}
+                        />
+                        {creator.is_currently_live && (
+                            <Link
+                                href="/live"
+                                className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
+                                style={{
+                                    backgroundColor: 'var(--cp-error)',
+                                    color: 'var(--cp-on-primary)',
+                                }}
+                            >
+                                <Radio className="h-3.5 w-3.5 animate-pulse" />
+                                <span>LIVE NOW</span>
+                            </Link>
+                        )}
+                    </div>
+
+                    <div className="px-6 pb-6 space-y-5">
+                        <div className="flex flex-wrap items-end justify-between gap-4 -mt-12 relative z-10">
+                            <div className="flex items-end gap-4">
+                                <div className={creator.is_currently_live ? 'cp-story-ring shrink-0' : 'shrink-0'}>
                                     <img
-                                        src={creator.avatar_url}
+                                        src={resolvedAvatar}
                                         alt={creator.display_name}
-                                        className="h-16 w-16 rounded-full object-cover border"
-                                        style={{ borderColor: 'var(--cp-border)' }}
+                                        className="h-24 w-24 rounded-full object-cover border-4"
+                                        style={{ borderColor: 'var(--cp-surface-elevated)' }}
                                     />
-                                ) : (
-                                    <div
-                                        className="flex h-16 w-16 items-center justify-center rounded-full text-2xl font-bold"
-                                        style={{ backgroundColor: 'var(--cp-primary-subtle)', color: 'var(--cp-link)' }}
-                                    >
-                                        {creator.display_name.slice(0, 1).toUpperCase()}
-                                    </div>
-                                )}
-                                <div>
+                                </div>
+                                <div className="pb-1">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <h1 className="text-2xl font-bold">{creator.display_name}</h1>
+                                        <h1 className="text-2xl font-semibold tracking-tight">{creator.display_name}</h1>
                                         {creator.is_verified_badge && (
                                             <span title={creator.verification_badge_note ?? 'Verified creator'}>
                                                 <CheckCircle2 className="h-5 w-5" style={{ color: 'var(--cp-link)' }} />
@@ -139,21 +155,8 @@ export default function CreatorProfile({
                                             }
                                             tone="primary"
                                         />
-                                        {creator.is_currently_live && (
-                                            <Link
-                                                href="/live"
-                                                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                                                style={{
-                                                    backgroundColor: 'var(--cp-error)',
-                                                    color: 'var(--cp-on-primary)',
-                                                }}
-                                            >
-                                                <Radio className="h-3 w-3" />
-                                                <span>LIVE</span>
-                                            </Link>
-                                        )}
                                     </div>
-                                    <p className="text-sm cp-text-muted">@{creator.username}</p>
+                                    <p className="cp-mono text-sm cp-text-muted">@{creator.username}</p>
                                 </div>
                             </div>
 
@@ -162,10 +165,11 @@ export default function CreatorProfile({
                                     <Button
                                         variant={creator.viewer_state.is_following ? 'secondary' : 'primary'}
                                         onClick={toggleFollow}
+                                        className="rounded-full px-5"
                                     >
                                         {creator.viewer_state.is_following ? 'Following' : 'Follow Free'}
                                     </Button>
-                                    <Button variant="secondary" onClick={openMessageThread}>
+                                    <Button variant="secondary" onClick={openMessageThread} className="rounded-full px-4">
                                         <MessageSquare className="h-4 w-4 mr-1.5 inline" />
                                         Message
                                     </Button>
@@ -174,12 +178,14 @@ export default function CreatorProfile({
                                             <Button
                                                 variant="secondary"
                                                 onClick={() => router.post(`/users/${creator.public_id}/mute`)}
+                                                className="rounded-full px-4"
                                             >
                                                 Mute
                                             </Button>
                                             <Button
                                                 variant="secondary"
                                                 onClick={() => router.post(`/users/${creator.public_id}/block`)}
+                                                className="rounded-full px-3"
                                             >
                                                 <Ban className="h-4 w-4" />
                                             </Button>
@@ -194,12 +200,12 @@ export default function CreatorProfile({
 
                         {!creator.viewer_state.is_self && plans.length > 0 && (
                             <div
-                                className="rounded-[12px] border p-4 space-y-3"
-                                style={{ borderColor: 'var(--cp-border)' }}
+                                className="rounded-[14px] border p-5 space-y-3 cp-hero-glow"
+                                style={{ borderColor: 'color-mix(in srgb, var(--cp-primary) 45%, var(--cp-border))' }}
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div>
-                                        <p className="text-sm font-semibold">Member Subscriptions</p>
+                                        <p className="text-sm font-semibold">VIP Membership Subscription</p>
                                         <p className="text-xs cp-text-muted">
                                             Weekly and monthly options unlock identical subscriber posts and stories. PPV releases remain separately priced.
                                         </p>
@@ -209,12 +215,13 @@ export default function CreatorProfile({
                                     )}
                                 </div>
                                 {!creator.viewer_state.is_subscribed && (
-                                    <div className="flex flex-wrap gap-2">
+                                    <div className="flex flex-wrap gap-2.5 pt-1">
                                         {plans.map((plan) => (
                                             <Button
                                                 key={plan.public_id}
                                                 variant="primary"
                                                 onClick={() => startSubscriptionCheckout(plan)}
+                                                className="rounded-full cp-glow-primary px-6"
                                             >
                                                 Subscribe {plan.price_formatted} / {plan.interval}
                                             </Button>
@@ -224,12 +231,12 @@ export default function CreatorProfile({
                             </div>
                         )}
 
-                        <div className="flex flex-wrap items-center gap-4 text-xs cp-text-muted border-t pt-4">
-                            <span>
-                                <strong>{creator.followers_count}</strong> followers
+                        <div className="flex flex-wrap items-center gap-5 text-xs cp-text-muted border-t pt-4" style={{ borderColor: 'var(--cp-border)' }}>
+                            <span className="cp-mono">
+                                <strong style={{ color: 'var(--cp-text-primary)' }}>{creator.followers_count}</strong> followers
                             </span>
-                            <span>
-                                <strong>{creator.posts_count}</strong> posts
+                            <span className="cp-mono">
+                                <strong style={{ color: 'var(--cp-text-primary)' }}>{creator.posts_count}</strong> posts
                             </span>
                             {creator.category && <span>Category: {creator.category.name}</span>}
                             {creator.location_label && (

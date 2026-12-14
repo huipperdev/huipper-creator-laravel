@@ -156,6 +156,15 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
                                     </Link>
                                 </div>
                             )}
+
+                            <div className="pt-2">
+                                <Link
+                                    href={isApprovedCreator ? '/studio' : '/creator/apply'}
+                                    className="cp-btn-primary cp-glow-primary flex min-h-[40px] w-full items-center justify-center rounded-full px-4 text-xs font-semibold"
+                                >
+                                    {isApprovedCreator ? '+ New Post / Go Live' : 'Become a Creator'}
+                                </Link>
+                            </div>
                         </nav>
                     </div>
 
@@ -198,7 +207,7 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
                         </div>
                     </header>
 
-                    <div className="mx-auto w-full max-w-5xl flex-1 p-4 md:p-8 space-y-5">
+                    <div className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-7 space-y-5">
                         {incomingCall && (
                             <div
                                 role="alert"
