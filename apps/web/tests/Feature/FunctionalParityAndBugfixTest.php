@@ -259,4 +259,55 @@ class FunctionalParityAndBugfixTest extends TestCase
         $this->assertStringContainsString('--cp-density-card-pad: 1rem', $css);
         $this->assertStringContainsString('--cp-density-gap: 0.875rem', $css);
     }
+
+    public function test_csrf_meta_tag_admin_users_mysql_search_support_notes_step_up_and_password_change(): void
+    {
+        $html = $this->get('/login')->assertOk()->getContent();
+        $this->assertStringContainsString('<meta name="csrf-token" content="', (string) $html);
+
+        $admin = User::factory()->ownerAdmin()->create([
+            'password' => bcrypt('admin1234'),
+            'mfa_enabled' => true,
+            'mfa_secret_encrypted' => encrypt('JBSWY3DPEHPK3PXP'),
+        ]);
+        $target = User::factory()->create([
+            'display_name' => 'Maya Culinary Studio',
+            'username' => 'maya_chef_test',
+        ]);
+
+        // Verify MySQL-compatible case-insensitive search on /admin/users?q=Maya (no Postgres ilike crash)
+        $this->actingAs($admin)
+            ->withSession(['mfa_verified_at' => now()->timestamp])
+            ->get('/admin/users?q=Maya')
+            ->assertOk();
+
+        // Verify support_notes save & persist
+        $this->actingAs($admin)
+            ->withSession(['mfa_verified_at' => now()->timestamp])
+            ->post("/admin/users/{$target->public_id}/support-notes", [
+                'support_notes' => 'VIP creator verified manually by support.',
+                'reason' => 'Recorded manual compliance check note',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('VIP creator verified manually by support.', $target->fresh()->support_notes);
+
+        // Verify fan can change password to a simple password (no strict 10-char mixedCase rule) and verify step-up with `password`
+        $fan = User::factory()->create(['password' => bcrypt('oldpass')]);
+        $this->actingAs($fan)
+            ->post('/settings/password', [
+                'current_password' => 'oldpass',
+                'password' => 'new123',
+                'password_confirmation' => 'new123',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($fan->fresh())
+            ->post('/settings/step-up', [
+                'password' => 'new123',
+            ])
+            ->assertRedirect();
+
+        $this->assertTrue($fan->fresh()->hasValidStepUp());
+    }
 }

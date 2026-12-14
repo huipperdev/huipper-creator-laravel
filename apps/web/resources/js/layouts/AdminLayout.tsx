@@ -220,7 +220,7 @@ export function AdminLayout({ title, children }: { title: string; children: Reac
 
 function StepUpAdminControl({ stepUpActive, mfaEnabled }: { stepUpActive: boolean; mfaEnabled: boolean }) {
     const [open, setOpen] = useState(false);
-    const stepUpForm = useForm({ current_password: '', mfa_code: '' });
+    const stepUpForm = useForm({ password: '', mfa_code: '' });
 
     if (stepUpActive) {
         return <StatusChip label="Step-Up Active (15m)" tone="success" />;
@@ -263,13 +263,13 @@ function StepUpAdminControl({ stepUpActive, mfaEnabled }: { stepUpActive: boolea
                             <input
                                 type="password"
                                 required
-                                value={stepUpForm.data.current_password}
-                                onChange={(e) => stepUpForm.setData('current_password', e.target.value)}
+                                value={stepUpForm.data.password}
+                                onChange={(e) => stepUpForm.setData('password', e.target.value)}
                                 className="cp-input"
                             />
-                            {stepUpForm.errors.current_password && (
+                            {stepUpForm.errors.password && (
                                 <p className="text-xs" style={{ color: 'var(--cp-error)' }}>
-                                    {stepUpForm.errors.current_password}
+                                    {stepUpForm.errors.password}
                                 </p>
                             )}
                         </div>

@@ -706,7 +706,7 @@ class WorkspaceController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'string'],
-            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(10)->mixedCase()->numbers()],
+            'password' => ['required', 'string', 'min:1', 'confirmed'],
         ]);
 
         /** @var User $user */

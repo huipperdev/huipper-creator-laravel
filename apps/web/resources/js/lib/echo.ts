@@ -34,6 +34,7 @@ export function getReverbEcho(config?: RealtimeConnectionConfig): ReverbEcho | n
 
     (window as unknown as { Pusher?: typeof Pusher }).Pusher = Pusher;
     const isTls = (config?.scheme ?? 'http') === 'https';
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
 
     cachedEcho = new Echo({
         broadcaster: 'reverb',
@@ -43,6 +44,12 @@ export function getReverbEcho(config?: RealtimeConnectionConfig): ReverbEcho | n
         wssPort: config?.port || 443,
         forceTLS: isTls,
         enabledTransports: ['ws', 'wss'],
+        auth: {
+            headers: {
+                ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                Accept: 'application/json',
+            },
+        },
     });
     cachedKey = signature;
 

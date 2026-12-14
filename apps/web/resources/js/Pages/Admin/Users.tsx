@@ -16,6 +16,7 @@ interface AdminUserRow {
     is_staff_admin: boolean;
     is_owner_admin: boolean;
     mfa_enabled: boolean;
+    support_notes?: string | null;
     restrictions: string[];
     created_at: string | null;
 }
@@ -36,7 +37,7 @@ export default function Users({
         scope: 'publishing',
         duration_hours: '24',
         reason: '',
-        notes: '',
+        support_notes: '',
     });
 
     const applyFilters = (e: React.FormEvent) => {
@@ -59,7 +60,7 @@ export default function Users({
         actionForm.post(endpoint, {
             onSuccess: () => {
                 setSelectedUser(null);
-                actionForm.reset('reason', 'notes');
+                actionForm.reset('reason', 'support_notes');
             },
         });
     };
@@ -156,6 +157,7 @@ export default function Users({
                                             onClick={() => {
                                                 setSelectedUser(u);
                                                 setModalAction('notes');
+                                                actionForm.setData('support_notes', u.support_notes ?? '');
                                             }}
                                             className="text-xs font-semibold cp-text-muted hover:underline"
                                         >
@@ -216,13 +218,13 @@ export default function Users({
                         </h2>
 
                         {modalAction === 'notes' && (
-                            <FormField id="support_notes" label="Internal support / compliance notes" required error={actionForm.errors.notes}>
+                            <FormField id="support_notes" label="Internal support / compliance notes" required error={actionForm.errors.support_notes}>
                                 <textarea
                                     id="support_notes"
                                     rows={3}
                                     required
-                                    value={actionForm.data.notes}
-                                    onChange={(e) => actionForm.setData('notes', e.target.value)}
+                                    value={actionForm.data.support_notes}
+                                    onChange={(e) => actionForm.setData('support_notes', e.target.value)}
                                     placeholder="Staff-only context, verification history, or escalation details..."
                                     className="cp-input"
                                 />

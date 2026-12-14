@@ -46,10 +46,10 @@ class AdminConsoleController extends Controller
         $query = User::query()->orderByDesc('created_at');
         if ($search !== '') {
             $norm = strtolower($search);
-            $query->where(function ($q) use ($norm, $search) {
+            $query->where(function ($q) use ($norm) {
                 $q->where('username_normalized', 'like', "%{$norm}%")
                     ->orWhere('email_normalized', 'like', "%{$norm}%")
-                    ->orWhere('display_name', 'ilike', "%{$search}%");
+                    ->orWhereRaw('LOWER(display_name) LIKE ?', ["%{$norm}%"]);
             });
         }
         if ($stateFilter !== '') {
@@ -71,6 +71,7 @@ class AdminConsoleController extends Controller
                 'is_staff_admin' => (bool) $u->is_staff_admin,
                 'is_owner_admin' => (bool) $u->is_owner_admin,
                 'mfa_enabled' => (bool) $u->mfa_enabled,
+                'support_notes' => $u->support_notes,
                 'restrictions' => $u->activeRestrictionScopes(),
                 'created_at' => $u->created_at?->toIso8601String(),
             ]),

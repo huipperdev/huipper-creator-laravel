@@ -22,7 +22,19 @@ export default function Referrals({
     const copyLink = async () => {
         const shareUrl = `${window.location.origin}/register?ref=${encodeURIComponent(referralCode)}`;
         try {
-            await navigator.clipboard.writeText(shareUrl);
+            if (typeof navigator !== 'undefined' && navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(shareUrl);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = shareUrl;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
             setCopied(true);
             window.setTimeout(() => setCopied(false), 2000);
         } catch {

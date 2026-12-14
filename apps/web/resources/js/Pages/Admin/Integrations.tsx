@@ -41,6 +41,32 @@ export default function AdminIntegrations({
         });
     };
 
+    const toggleEnvironment = (providerKey: string, currentEnv: string, enabled: boolean) => {
+        const nextEnv = currentEnv === 'production' ? 'sandbox' : 'production';
+        const reason = window.prompt(`Mandatory audit reason to switch ${providerKey} to ${nextEnv}:`);
+        if (!reason || reason.trim().length < 5) return;
+        router.post(`/admin/integrations/${providerKey}`, {
+            environment: nextEnv,
+            enabled,
+            secret_key: null,
+            reason,
+        });
+    };
+
+    const toggleEnabled = (providerKey: string, currentEnv: string, currentEnabled: boolean) => {
+        const nextEnabled = !currentEnabled;
+        const reason = window.prompt(
+            `Mandatory audit reason to ${nextEnabled ? 'enable' : 'disable'} ${providerKey}:`
+        );
+        if (!reason || reason.trim().length < 5) return;
+        router.post(`/admin/integrations/${providerKey}`, {
+            environment: currentEnv,
+            enabled: nextEnabled,
+            secret_key: null,
+            reason,
+        });
+    };
+
     const testConnection = (providerKey: string) => {
         router.post(`/admin/integrations/${providerKey}/test`);
     };
@@ -64,17 +90,36 @@ export default function AdminIntegrations({
                             style={{ borderColor: 'var(--cp-border)' }}
                         >
                             <div>
-                                <p className="font-semibold">{p.display_name}</p>
+                                <p className="font-semibold">
+                                    {p.display_name}{' '}
+                                    <span className="cp-mono text-xs cp-text-muted">
+                                        ({p.enabled ? 'Enabled' : 'Disabled'})
+                                    </span>
+                                </p>
                                 <p className="text-xs cp-text-muted">
                                     Mode: {p.environment} • Secret: {p.secret_fingerprint ?? 'Not set'} • Test:{' '}
                                     {p.last_test_message ?? p.last_test_status}
                                 </p>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <StatusChip
                                     label={p.last_test_status.toUpperCase()}
                                     tone={p.last_test_status === 'ok' ? 'success' : 'neutral'}
                                 />
+                                <button
+                                    type="button"
+                                    onClick={() => toggleEnvironment(p.provider_key, p.environment, p.enabled)}
+                                    className="cp-btn-secondary rounded-[8px] px-3 py-1 text-xs font-medium"
+                                >
+                                    Switch to {p.environment === 'production' ? 'Sandbox' : 'Production'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => toggleEnabled(p.provider_key, p.environment, p.enabled)}
+                                    className="cp-btn-secondary rounded-[8px] px-3 py-1 text-xs font-medium"
+                                >
+                                    {p.enabled ? 'Disable' : 'Enable'}
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => rotateSecret(p.provider_key, p.environment, p.enabled)}

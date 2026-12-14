@@ -58,10 +58,24 @@ export default function MobileApp({
     });
 
     const copyText = (text: string, id: string) => {
-        if (typeof navigator !== 'undefined' && navigator.clipboard) {
-            navigator.clipboard.writeText(text);
+        try {
+            if (typeof navigator !== 'undefined' && navigator.clipboard && window.isSecureContext) {
+                void navigator.clipboard.writeText(text);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
             setCopiedKey(id);
             setTimeout(() => setCopiedKey(null), 2000);
+        } catch {
+            // Clipboard unavailable
         }
     };
 
