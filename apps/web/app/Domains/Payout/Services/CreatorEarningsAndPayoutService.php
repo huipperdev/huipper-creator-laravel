@@ -298,6 +298,104 @@ final readonly class CreatorEarningsAndPayoutService
     }
 
     /**
+     * PRD Section 15: Safely retries an eligible failed payout without ever retrying a paid payout.
+     */
+    public function retryFailedPayout(User $admin, PayoutRequest $failedPayout, string $reason): PayoutRequest
+    {
+        if (! $admin->hasStaffCapability('finance')) {
+            throw new AuthorizationException('Staff finance capability is required to retry failed payouts.');
+        }
+
+        if ($failedPayout->status !== 'failed') {
+            throw ValidationException::withMessages([
+                'payout' => ['Only payouts in failed status can be retried; paid payouts are never retried.'],
+            ]);
+        }
+
+        $creator = User::query()->findOrFail($failedPayout->creator_user_id);
+        $retried = $this->requestWithdrawal($creator, $failedPayout->amount_minor, $failedPayout->currency);
+
+        $this->auditLogger->record(
+            actor: $admin,
+            action: 'finance.payout_retried',
+            targetType: 'payout_request',
+            targetPublicId: $retried->public_id,
+            reason: $reason,
+            beforeState: ['original_failed_payout_public_id' => $failedPayout->public_id],
+            afterState: ['new_payout_public_id' => $retried->public_id, 'amount_minor' => $retried->amount_minor],
+        );
+
+        return $retried;
+    }
+
+    /**
+     * PRD Section 15 & ROLE-03: Audited manual ledger adjustment requiring finance capability + step-up auth.
+     *
+     * @return array{journal_public_id: string, creator_available_minor: int}
+     */
+    public function recordManualLedgerAdjustment(
+        User $admin,
+        User $creator,
+        int $amountMinor,
+        string $direction,
+        string $currency,
+        string $reason,
+    ): array {
+        if (! $admin->hasStaffCapability('finance')) {
+            throw new AuthorizationException('Staff finance capability is required for manual ledger adjustments.');
+        }
+        if (! $admin->hasValidStepUp()) {
+            throw new AuthorizationException('Step-up authentication is required before posting a manual ledger adjustment.');
+        }
+        if ($amountMinor <= 0 || ! in_array($direction, ['credit_creator', 'debit_creator'], true)) {
+            throw ValidationException::withMessages(['amount_minor' => ['Invalid manual adjustment parameters.']]);
+        }
+
+        $curr = strtoupper(trim($currency));
+
+        return DB::transaction(function () use ($admin, $creator, $amountMinor, $direction, $curr, $reason): array {
+            $lines = $direction === 'credit_creator'
+                ? [
+                    ['account_code' => 'platform_revenue', 'owner_user_id' => null, 'debit_minor' => $amountMinor],
+                    ['account_code' => 'creator_available_liability', 'owner_user_id' => $creator->id, 'credit_minor' => $amountMinor],
+                ]
+                : [
+                    ['account_code' => 'creator_available_liability', 'owner_user_id' => $creator->id, 'debit_minor' => $amountMinor],
+                    ['account_code' => 'platform_revenue', 'owner_user_id' => null, 'credit_minor' => $amountMinor],
+                ];
+
+            $entry = $this->ledger->postBalancedEntry(
+                currency: $curr,
+                entryType: 'manual_adjustment',
+                referenceType: 'user',
+                referenceId: $creator->id,
+                description: "Manual {$direction} adjustment for @{$creator->username}: {$reason}",
+                lines: $lines,
+                actor: $admin,
+            );
+
+            $this->auditLogger->record(
+                actor: $admin,
+                action: 'finance.manual_ledger_adjustment',
+                targetType: 'user',
+                targetPublicId: $creator->public_id,
+                reason: $reason,
+                afterState: [
+                    'journal_public_id' => $entry->public_id,
+                    'direction' => $direction,
+                    'amount_minor' => $amountMinor,
+                    'currency' => $curr,
+                ],
+            );
+
+            return [
+                'journal_public_id' => $entry->public_id,
+                'creator_available_minor' => $this->ledger->accountBalanceMinor('creator_available_liability', $creator->id, $curr),
+            ];
+        });
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function earningsSummary(User $creator, string $currency = 'USD'): array

@@ -424,3 +424,98 @@ paths:
       summary: Read published versioned CMS policy page (terms, privacy, community-rules, support, account-deletion)
       responses:
         "200": { description: Published CMS page }
+
+  # --- Production Integrations & Backend PRD Completion Endpoints ---
+  /auth/forgot-password:
+    post:
+      summary: Request password reset token email (constant-time safe response)
+      responses:
+        "200": { description: Reset email queued if account exists }
+  /auth/reset-password:
+    post:
+      summary: Reset password with token and revoke all existing device sessions
+      responses:
+        "200": { description: Password reset and sessions revoked }
+  /settings:
+    get:
+      summary: Read caller's display name, theme preference, notification opt-ins, and creator policy summary
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: User settings payload }
+    patch:
+      summary: Update display name, theme preference, and notification preferences
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Updated user settings }
+  /account/export:
+    get:
+      summary: Download personal data archive JSON (profile, posts, subscriptions, orders, devices, tickets, referrals)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Personal data export payload }
+  /devices/push-token:
+    post:
+      summary: Register or refresh FCM/APNs push token for the current device
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Push token stored }
+  /stories/{storyPublicId}/reply:
+    post:
+      summary: Reply to an active 24h story (routes reply into 1:1 fan-creator DM thread respecting message_policy)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Story reply delivered as message }
+  /conversations/{conversationPublicId}/typing:
+    post:
+      summary: Broadcast ephemeral typing indicator to the other conversation participant over Reverb
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Typing indicator broadcast }
+  /live/{livePublicId}/renew:
+    post:
+      summary: Renew Agora RTC token for an active live host or non-kicked viewer
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Fresh 5-minute RTC token issued }
+  /live/{livePublicId}/reconnecting:
+    post:
+      summary: Mark active live stream as host reconnecting (60-second grace window)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Reconnecting state recorded }
+  /live/{livePublicId}/reconnected:
+    post:
+      summary: Restore live stream from reconnecting to live and issue fresh host RTC token
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Live stream resumed }
+  /live/{livePublicId}/kick:
+    post:
+      summary: Kick a viewer from an active live session and block rejoin/chat (host or staff moderator)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Participant kicked }
+  /live/{livePublicId}/chat-toggle:
+    post:
+      summary: Enable or disable live stream chat (host or staff moderator)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Live chat state updated }
+  /calls:
+    get:
+      summary: List recent 1:1 audio/video call history for the authenticated caller
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Call history list }
+  /calls/{callPublicId}/token:
+    post:
+      summary: Renew Agora RTC token for an active 1:1 call participant
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Fresh 5-minute call RTC token issued }
+  /moderation/appeals:
+    post:
+      summary: Submit a moderation appeal against an enforcement action
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Appeal submitted }

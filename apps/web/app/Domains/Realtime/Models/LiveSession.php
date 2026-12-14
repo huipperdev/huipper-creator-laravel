@@ -17,10 +17,12 @@ class LiveSession extends Model
         'title',
         'access_mode',
         'status',
+        'chat_disabled',
         'agora_channel_name',
         'viewer_count_current',
         'viewer_count_peak',
         'started_at_utc',
+        'scheduled_for_utc',
         'reconnect_deadline_utc',
         'ended_at_utc',
         'termination_reason',
@@ -30,9 +32,11 @@ class LiveSession extends Model
     protected function casts(): array
     {
         return [
+            'chat_disabled' => 'boolean',
             'viewer_count_current' => 'integer',
             'viewer_count_peak' => 'integer',
             'started_at_utc' => 'datetime',
+            'scheduled_for_utc' => 'datetime',
             'reconnect_deadline_utc' => 'datetime',
             'ended_at_utc' => 'datetime',
         ];

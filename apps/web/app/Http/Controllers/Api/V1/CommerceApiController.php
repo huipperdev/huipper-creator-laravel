@@ -153,6 +153,7 @@ class CommerceApiController extends Controller
             'order_public_id' => ['required', 'string'],
             'provider_event_id' => ['required', 'string', 'max:120'],
             'provider_transaction_id' => ['required', 'string', 'max:120'],
+            'receipt_data' => ['nullable', 'string', 'max:12000'],
             'actual_provider_fee_minor' => ['nullable', 'integer', 'min:0'],
             'provider_subscription_id' => ['nullable', 'string', 'max:120'],
         ]);
@@ -165,17 +166,25 @@ class CommerceApiController extends Controller
             return ApiResponse::error('FORBIDDEN', 'Order does not belong to current account.', 403);
         }
 
+        try {
+            $verifiedReceipt = app(\App\Domains\Commerce\Adapters\NativeStoreReceiptVerifier::class)
+                ->verify($order, $validated);
+        } catch (RuntimeException $e) {
+            return ApiResponse::error('INVALID_STORE_RECEIPT', $e->getMessage(), 422, retryable: false);
+        }
+
         $paid = $this->commerce->recordVerifiedPayment(
             order: $order,
             providerEventId: $validated['provider_event_id'],
-            providerTransactionId: $validated['provider_transaction_id'],
+            providerTransactionId: $verifiedReceipt['provider_transaction_id'],
             actualProviderFeeMinor: isset($validated['actual_provider_fee_minor']) ? (int) $validated['actual_provider_fee_minor'] : null,
-            providerSubscriptionId: $validated['provider_subscription_id'] ?? null,
+            providerSubscriptionId: $verifiedReceipt['provider_subscription_id'] ?? ($validated['provider_subscription_id'] ?? null),
         );
 
         return ApiResponse::success([
             'order_public_id' => $paid->public_id,
             'status' => $paid->status,
+            'verification_mode' => $verifiedReceipt['mode'],
             'paid_at_utc' => $paid->paid_at_utc?->toIso8601String(),
         ]);
     }
@@ -208,9 +217,59 @@ class CommerceApiController extends Controller
 
     public function webhook(Request $request, string $provider): JsonResponse
     {
+        $rawPayload = (string) $request->getContent();
+
+        if (in_array($provider, ['stripe_connect', 'stripe'], true)) {
+            $adapter = app(\App\Domains\Commerce\Adapters\StripeConnectAdapter::class);
+            $sigHeader = (string) ($request->header('Stripe-Signature') ?: $request->header('X-Webhook-Signature', ''));
+            if ($sigHeader === '') {
+                return ApiResponse::error('FORBIDDEN', 'Missing webhook signature.', 401);
+            }
+
+            try {
+                $verifiedPayload = $adapter->verifyWebhookPayload($rawPayload, $sigHeader);
+            } catch (RuntimeException) {
+                return ApiResponse::error('FORBIDDEN', 'Invalid webhook signature.', 401);
+            }
+
+            $canonical = $adapter->extractCanonicalEvent($verifiedPayload);
+            if ($canonical['event_kind'] === 'ignored' || empty($canonical['order_public_id'])) {
+                return ApiResponse::success(['ignored' => true, 'event_id' => $canonical['event_id']]);
+            }
+
+            $order = Order::query()
+                ->where('public_id', $canonical['order_public_id'])
+                ->whereIn('provider', ['stripe_connect', 'stripe'])
+                ->firstOrFail();
+
+            if ($canonical['event_kind'] === 'dispute_created') {
+                $dispute = $this->commerce->openDispute(
+                    order: $order,
+                    providerDisputeId: (string) $canonical['provider_dispute_id'],
+                    reasonCode: (string) ($canonical['reason_code'] ?? 'general'),
+                );
+
+                return ApiResponse::success([
+                    'order_public_id' => $order->public_id,
+                    'dispute_public_id' => $dispute->public_id,
+                    'status' => 'disputed',
+                ]);
+            }
+
+            $paid = $this->commerce->recordVerifiedPayment(
+                order: $order,
+                providerEventId: $canonical['event_id'],
+                providerTransactionId: (string) $canonical['provider_transaction_id'],
+                actualProviderFeeMinor: $canonical['actual_provider_fee_minor'],
+                providerSubscriptionId: $canonical['provider_subscription_id'],
+            );
+
+            return ApiResponse::success(['order_public_id' => $paid->public_id, 'status' => $paid->status]);
+        }
+
         $signature = (string) $request->header('X-Webhook-Signature', '');
         $secret = (string) config('app.key');
-        $expected = hash_hmac('sha256', (string) $request->getContent(), $secret);
+        $expected = hash_hmac('sha256', $rawPayload, $secret);
         if ($signature === '' || ! hash_equals($expected, $signature)) {
             return ApiResponse::error('FORBIDDEN', 'Invalid webhook signature.', 401);
         }

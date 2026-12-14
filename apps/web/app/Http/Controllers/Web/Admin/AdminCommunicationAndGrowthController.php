@@ -192,14 +192,53 @@ class AdminCommunicationAndGrowthController extends Controller
         $data = $request->validate([
             'status' => ['required', 'string', 'in:open,in_progress,waiting_on_user,resolved,closed'],
             'reply_body' => ['nullable', 'string', 'max:4000'],
+            'is_internal_note' => ['nullable', 'boolean'],
         ]);
 
         if (! empty($data['reply_body'])) {
-            $this->engagement->replyToTicket($request->user(), $ticket, $data['reply_body'], false);
+            $this->engagement->replyToTicket(
+                $request->user(),
+                $ticket,
+                $data['reply_body'],
+                (bool) ($data['is_internal_note'] ?? false),
+            );
         }
         $this->engagement->updateTicketStatus($request->user(), $ticket, $data['status']);
 
         return back()->with('success', 'Support ticket updated.');
+    }
+
+    public function sendTestEmailTemplate(Request $request, string $templateKey): RedirectResponse
+    {
+        $data = $request->validate([
+            'recipient_email' => ['nullable', 'email', 'max:190'],
+        ]);
+
+        $recipient = (string) ($data['recipient_email'] ?? $request->user()->email);
+        $rendered = $this->engagement->renderBrandedEmail($templateKey, [
+            'display_name' => $request->user()->display_name,
+            'creator_username' => 'nabila_beats',
+            'amount_formatted' => '$9.99',
+            'order_public_id' => '01JTESTORDER0001',
+        ]);
+
+        try {
+            \Illuminate\Support\Facades\Mail::raw(
+                $rendered['body_text'],
+                fn ($msg) => $msg->to($recipient)->subject('[TEST] '.$rendered['subject'])
+            );
+        } catch (\Throwable) {
+        }
+
+        app(\App\Support\Audit\AuditLogger::class)->record(
+            actor: $request->user(),
+            action: 'settings.email_template_test_sent',
+            targetType: 'email_template',
+            targetPublicId: $templateKey,
+            reason: "Test email dispatched to {$recipient}",
+        );
+
+        return back()->with('success', "Test email for [{$templateKey}] dispatched to {$recipient}.");
     }
 
     public function publishCmsPage(Request $request): RedirectResponse

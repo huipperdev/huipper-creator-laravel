@@ -225,4 +225,43 @@ class AdminFinanceController extends Controller
 
         return back()->with('success', "Payout {$payout->public_id} updated ({$validated['action']}).");
     }
+
+    public function retryPayout(Request $request, PayoutRequest $payout): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:400'],
+        ]);
+
+        /** @var User $admin */
+        $admin = $request->user();
+        $retried = $this->payouts->retryFailedPayout($admin, $payout, $validated['reason']);
+
+        return back()->with('success', "Created retry payout {$retried->public_id} from failed payout {$payout->public_id}.");
+    }
+
+    public function manualLedgerAdjustment(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'creator_public_id' => ['required', 'string', 'size:26'],
+            'direction' => ['required', 'string', 'in:credit_creator,debit_creator'],
+            'amount_minor' => ['required', 'integer', 'min:1', 'max:10000000'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'reason' => ['required', 'string', 'min:5', 'max:400'],
+        ]);
+
+        /** @var User $admin */
+        $admin = $request->user();
+        $creator = User::query()->where('public_id', $validated['creator_public_id'])->firstOrFail();
+
+        $res = $this->payouts->recordManualLedgerAdjustment(
+            admin: $admin,
+            creator: $creator,
+            amountMinor: (int) $validated['amount_minor'],
+            direction: $validated['direction'],
+            currency: $validated['currency'] ?? 'USD',
+            reason: $validated['reason'],
+        );
+
+        return back()->with('success', "Manual ledger adjustment posted ({$res['journal_public_id']}).");
+    }
 }

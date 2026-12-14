@@ -162,6 +162,28 @@ class CreatorApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> putBytes(
+    String path,
+    List<int> bytes, {
+    String contentType = 'application/octet-stream',
+  }) async {
+    try {
+      final response = await _dio.put<Map<String, dynamic>>(
+        path,
+        data: Stream<List<int>>.fromIterable([bytes]),
+        options: Options(
+          headers: {
+            'Content-Type': contentType,
+            'Content-Length': bytes.length,
+          },
+        ),
+      );
+      return response.data ?? const <String, dynamic>{};
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    }
+  }
+
   ApiClientException _mapDioException(DioException e) {
     final status = e.response?.statusCode;
     final payload = e.response?.data;

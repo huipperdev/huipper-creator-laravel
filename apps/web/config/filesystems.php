@@ -15,6 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'media_private_disk' => env('FILESYSTEM_MEDIA_DISK', 'local'),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks

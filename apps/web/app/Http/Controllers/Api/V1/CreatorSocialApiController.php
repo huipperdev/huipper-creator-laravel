@@ -307,7 +307,7 @@ class CreatorSocialApiController extends Controller
     public function report(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'target_type' => ['required', 'string', 'in:creator_profile,post,story,comment'],
+            'target_type' => ['required', 'string', 'in:creator_profile,post,story,comment,message,live_session'],
             'target_public_id' => ['required', 'string'],
             'reason_code' => ['required', 'string', 'max:60'],
             'details' => ['nullable', 'string', 'max:1000'],

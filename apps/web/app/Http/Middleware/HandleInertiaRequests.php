@@ -52,6 +52,12 @@ class HandleInertiaRequests extends Middleware
                 'noindex' => $request->is('admin*', 'studio*', 'settings*', 'messages*', 'library*', 'login', 'register', 'forgot-password', 'reset-password*'),
                 'canonicalUrl' => $request->url(),
             ],
+            'realtime' => [
+                'key' => (string) config('reverb.apps.apps.0.key', env('REVERB_APP_KEY', '')),
+                'host' => (string) config('reverb.apps.apps.0.options.host', env('REVERB_HOST', '127.0.0.1')),
+                'port' => (int) config('reverb.apps.apps.0.options.port', env('REVERB_PORT', 8080)),
+                'scheme' => (string) config('reverb.apps.apps.0.options.scheme', env('REVERB_SCHEME', 'http')),
+            ],
         ];
     }
 }

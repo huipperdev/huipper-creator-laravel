@@ -110,6 +110,8 @@ class CommunicationAndGrowthApiController extends Controller
             'client_message_uuid' => ['nullable', 'uuid'],
             'is_locked' => ['nullable', 'boolean'],
             'unlock_price_minor' => ['nullable', 'integer', 'min:100', 'max:100000'],
+            'media_public_ids' => ['nullable', 'array', 'max:5'],
+            'media_public_ids.*' => ['string'],
         ]);
 
         $conversation = Conversation::query()->where('public_id', $conversationPublicId)->firstOrFail();
@@ -117,6 +119,36 @@ class CommunicationAndGrowthApiController extends Controller
 
         return ApiResponse::success([
             'message' => $this->messaging->serializeMessageForViewer($message->loadMissing('sender'), $request->user()),
+        ], 201);
+    }
+
+    public function sendTypingIndicator(Request $request, string $conversationPublicId): JsonResponse
+    {
+        $conversation = Conversation::query()->where('public_id', $conversationPublicId)->firstOrFail();
+        $this->messaging->sendTypingIndicator($request->user(), $conversation);
+
+        return ApiResponse::success(['typing' => true]);
+    }
+
+    public function replyToStory(Request $request, string $storyPublicId): JsonResponse
+    {
+        $data = $request->validate(['body' => ['required', 'string', 'min:1', 'max:1000']]);
+        $story = \App\Domains\Content\Models\Story::query()->where('public_id', $storyPublicId)->firstOrFail();
+        $res = $this->messaging->replyToStory($request->user(), $story, $data['body']);
+
+        if ($res['mode'] === 'payment_required') {
+            return ApiResponse::success([
+                'payment_required' => true,
+                'conversation_public_id' => $res['conversation_public_id'],
+                'price_minor' => $res['price_minor'],
+                'currency' => $res['currency'],
+            ], 200);
+        }
+
+        return ApiResponse::success([
+            'payment_required' => false,
+            'conversation_public_id' => $res['conversation_public_id'],
+            'message' => $this->messaging->serializeMessageForViewer($res['message']->loadMissing('sender'), $request->user()),
         ], 201);
     }
 
@@ -251,6 +283,92 @@ class CommunicationAndGrowthApiController extends Controller
         $ended = $this->rtc->endLiveSession($request->user(), $session);
 
         return ApiResponse::success(['live_public_id' => $ended->public_id, 'status' => $ended->status]);
+    }
+
+    public function renewLiveToken(Request $request, string $livePublicId): JsonResponse
+    {
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $res = $this->rtc->renewLiveToken($request->user(), $session);
+
+        return ApiResponse::success([
+            'live_public_id' => $res['session']->public_id,
+            'status' => $res['session']->status,
+            'rtc' => $res['rtc'],
+        ]);
+    }
+
+    public function markLiveReconnecting(Request $request, string $livePublicId): JsonResponse
+    {
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $updated = $this->rtc->markHostReconnecting($request->user(), $session);
+
+        return ApiResponse::success([
+            'live_public_id' => $updated->public_id,
+            'status' => $updated->status,
+            'reconnect_deadline_utc' => $updated->reconnect_deadline_utc?->utc()->toIso8601String(),
+        ]);
+    }
+
+    public function markLiveReconnected(Request $request, string $livePublicId): JsonResponse
+    {
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $updated = $this->rtc->hostReconnected($request->user(), $session);
+
+        return ApiResponse::success([
+            'live_public_id' => $updated->public_id,
+            'status' => $updated->status,
+        ]);
+    }
+
+    public function kickLiveParticipant(Request $request, string $livePublicId): JsonResponse
+    {
+        $data = $request->validate([
+            'target_public_id' => ['required', 'string', 'size:26'],
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $target = User::query()->where('public_id', $data['target_public_id'])->firstOrFail();
+        $updated = $this->rtc->kickLiveParticipant($request->user(), $session, $target, $data['reason']);
+
+        return ApiResponse::success([
+            'live_public_id' => $updated->public_id,
+            'viewer_count_current' => $updated->viewer_count_current,
+            'kicked_user_public_id' => $target->public_id,
+        ]);
+    }
+
+    public function toggleLiveChat(Request $request, string $livePublicId): JsonResponse
+    {
+        $data = $request->validate([
+            'chat_disabled' => ['required', 'boolean'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
+        $updated = $this->rtc->setLiveChatDisabled($request->user(), $session, (bool) $data['chat_disabled'], $data['reason'] ?? null);
+
+        return ApiResponse::success([
+            'live_public_id' => $updated->public_id,
+            'chat_disabled' => (bool) $updated->chat_disabled,
+        ]);
+    }
+
+    public function callHistory(Request $request): JsonResponse
+    {
+        return ApiResponse::success([
+            'calls' => $this->rtc->callHistoryForUser($request->user(), (int) $request->query('limit', 30)),
+        ]);
+    }
+
+    public function renewCallToken(Request $request, string $callPublicId): JsonResponse
+    {
+        $call = CallSession::query()->where('public_id', $callPublicId)->firstOrFail();
+        $res = $this->rtc->renewCallToken($request->user(), $call);
+
+        return ApiResponse::success([
+            'call_public_id' => $res['call']->public_id,
+            'status' => $res['call']->status,
+            'rtc' => $res['rtc'],
+        ]);
     }
 
     public function initiateCall(Request $request, string $conversationPublicId): JsonResponse

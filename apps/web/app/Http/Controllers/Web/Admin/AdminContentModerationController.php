@@ -301,4 +301,32 @@ class AdminContentModerationController extends Controller
 
         return back()->with('success', "Appeal [{$appeal->public_id}] marked [{$validated['decision']}].");
     }
+
+    public function bulkModerate(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'action_taken' => ['required', 'string', 'in:approve,quarantine,remove,restore'],
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'items' => ['required', 'array', 'min:1', 'max:50'],
+            'items.*.target_type' => ['required', 'string', 'in:post,story,comment,message,live_session'],
+            'items.*.target_public_id' => ['required', 'string'],
+            'items.*.expected_version' => ['nullable', 'integer'],
+        ]);
+
+        /** @var User $admin */
+        $admin = $request->user();
+        $results = $this->moderationService->executeBulkAction(
+            admin: $admin,
+            items: $validated['items'],
+            actionTaken: $validated['action_taken'],
+            reason: $validated['reason'],
+        );
+
+        $succeeded = count(array_filter($results, fn (array $r): bool => $r['ok']));
+        $failed = count($results) - $succeeded;
+
+        return back()
+            ->with('bulkModerationResults', $results)
+            ->with('success', "Bulk moderation complete: {$succeeded} succeeded, {$failed} failed/stale.");
+    }
 }

@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { Link, router, useForm } from '@inertiajs/react';
+import React, { useEffect, useState } from 'react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Lock, Phone, PhoneCall, PhoneOff, Send, Unlock, Video } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { StatusChip } from '@/components/ui/FormField';
 import { AgoraLiveStage } from '@/components/realtime/AgoraLiveStage';
+import { getReverbEcho } from '@/lib/echo';
+import type { SharedPageProps } from '@/types/platform';
 
 interface ConversationItem {
     public_id: string;
@@ -56,8 +58,49 @@ export default function Messages({
     activeCall?: ActiveCallState | null;
     messages: MessageItem[];
 }) {
+    const { auth, realtime } = usePage<SharedPageProps>().props;
+    const [liveMessages, setLiveMessages] = useState<MessageItem[]>(messages);
     const [lockReply, setLockReply] = useState(false);
     const [unlockPriceDollars, setUnlockPriceDollars] = useState('4.99');
+
+    useEffect(() => {
+        setLiveMessages(messages);
+    }, [messages, activeConversationPublicId]);
+
+    useEffect(() => {
+        const userId = auth.user?.public_id;
+        if (!userId) return;
+        const echo = getReverbEcho(realtime);
+        if (!echo) return;
+
+        const channel = echo.private(`user.${userId}`);
+        channel.listen(
+            '.messaging.message_received',
+            (event: { conversationPublicId?: string; messagePayload?: MessageItem }) => {
+                if (
+                    event.conversationPublicId === activeConversationPublicId &&
+                    event.messagePayload
+                ) {
+                    const incoming = event.messagePayload;
+                    setLiveMessages((prev) =>
+                        prev.some((m) => m.public_id === incoming.public_id)
+                            ? prev
+                            : [...prev, incoming],
+                    );
+                } else {
+                    router.reload({ only: ['conversations'] });
+                }
+            },
+        );
+        channel.listen('.realtime.call_ringing', () => {
+            router.reload({ only: ['activeCall'] });
+        });
+
+        return () => {
+            channel.stopListening('.messaging.message_received');
+            channel.stopListening('.realtime.call_ringing');
+        };
+    }, [auth.user?.public_id, realtime, activeConversationPublicId]);
 
     const form = useForm({
         body: '',
@@ -233,7 +276,7 @@ export default function Messages({
 
                             {/* Messages List */}
                             <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1 flex-1">
-                                {messages.map((m) => (
+                                {liveMessages.map((m) => (
                                     <div
                                         key={m.public_id}
                                         className="rounded-[12px] border p-3 text-sm"

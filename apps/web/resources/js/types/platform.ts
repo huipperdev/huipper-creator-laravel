@@ -84,6 +84,12 @@ export interface SharedPageProps {
         noindex: boolean;
         canonicalUrl: string;
     };
+    realtime?: {
+        key: string;
+        host: string;
+        port: number;
+        scheme: string;
+    };
     [key: string]: unknown;
 }
 

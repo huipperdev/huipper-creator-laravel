@@ -465,7 +465,7 @@ class WorkspaceController extends Controller
     public function submitReport(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'target_type' => ['required', 'string', 'in:creator_profile,post,story,comment'],
+            'target_type' => ['required', 'string', 'in:creator_profile,post,story,comment,message,live_session'],
             'target_public_id' => ['required', 'string'],
             'reason_code' => ['required', 'string', 'max:60'],
             'details' => ['nullable', 'string', 'max:1000'],
@@ -704,6 +704,11 @@ class WorkspaceController extends Controller
                 "Confirm your new email address:\n\n{$confirmUrl}",
                 fn ($msg) => $msg->to($validated['new_email'])->subject('Confirm your new email address')
             );
+            // PRD Section 06: Send security notice to the old email address on email change request
+            \Illuminate\Support\Facades\Mail::raw(
+                "A request was made to change your account email to {$validated['new_email']}. If you did not request this, update your password immediately and revoke active sessions.",
+                fn ($msg) => $msg->to($user->email)->subject('Security notice: Email address change requested')
+            );
         } catch (\Throwable) {
         }
 
@@ -758,5 +763,23 @@ class WorkspaceController extends Controller
         $device->update(['revoked_at' => now()->utc(), 'push_token' => null]);
 
         return back()->with('success', 'Device session revoked.');
+    }
+
+    public function downloadPersonalDataExport(Request $request): \Illuminate\Http\Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $payload = app(\App\Domains\Identity\Services\IdentityLifecycleService::class)
+            ->buildPersonalDataExport($user);
+
+        return response(
+            json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            200,
+            [
+                'Content-Type' => 'application/json; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="huipper-personal-data-export.json"',
+                'Cache-Control' => 'private, no-store, max-age=0',
+            ]
+        );
     }
 }

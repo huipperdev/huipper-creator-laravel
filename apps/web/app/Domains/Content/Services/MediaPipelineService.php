@@ -159,6 +159,16 @@ final readonly class MediaPipelineService
             throw ValidationException::withMessages(['upload' => ['SHA-256 checksum validation failed.']]);
         }
 
+        // Malware scan gate (EICAR + optional ClamAV)
+        $scan = app(MalwareScannerService::class)->scanFile($fullPath);
+        if (! $scan['clean']) {
+            $session->update(['state' => 'failed', 'failure_reason' => "Malware scan rejected upload [{$scan['threat']}]."]);
+            $disk->delete($session->temp_storage_path);
+            throw ValidationException::withMessages([
+                'upload' => ["Upload rejected by security scanner ({$scan['engine']})."],
+            ]);
+        }
+
         // Magic-byte MIME & executable/script inspection (never trust client extension or header!)
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
         $detectedMime = strtolower((string) $finfo->file($fullPath));
@@ -175,7 +185,14 @@ final readonly class MediaPipelineService
         $ext = $this->extensionForMime($detectedMime);
         $assetUlid = (string) Str::ulid();
         $privateOriginalPath = "private_media/{$actor->public_id}/{$assetUlid}_orig.{$ext}";
-        $disk->move($session->temp_storage_path, $privateOriginalPath);
+
+        $privateDiskName = $this->privateDiskName();
+        if ($privateDiskName === 'local') {
+            $disk->move($session->temp_storage_path, $privateOriginalPath);
+        } else {
+            Storage::disk($privateDiskName)->put($privateOriginalPath, (string) file_get_contents($fullPath));
+            $disk->delete($session->temp_storage_path);
+        }
 
         $mediaKind = str_starts_with($detectedMime, 'image/')
             ? 'image'
@@ -227,7 +244,8 @@ final readonly class MediaPipelineService
         }
 
         $asset->update(['processing_state' => 'processing']);
-        $disk = Storage::disk('local');
+        $privateDiskName = $this->privateDiskName();
+        $disk = Storage::disk($privateDiskName);
 
         if (! $disk->exists($asset->private_original_path)) {
             $asset->update(['processing_state' => 'failed', 'failure_reason' => 'Source object missing']);
@@ -235,11 +253,10 @@ final readonly class MediaPipelineService
             return $asset;
         }
 
-        $fullOriginalPath = $disk->path($asset->private_original_path);
+        $rawBytes = (string) $disk->get($asset->private_original_path);
 
         if ($asset->media_kind === 'image' && function_exists('imagecreatefromstring')) {
-            $raw = (string) file_get_contents($fullOriginalPath);
-            $img = @imagecreatefromstring($raw);
+            $img = @imagecreatefromstring($rawBytes);
             if ($img === false) {
                 $asset->update(['processing_state' => 'failed', 'failure_reason' => 'Corrupted image payload']);
 
@@ -251,25 +268,65 @@ final readonly class MediaPipelineService
 
             // Re-encode onto clean canvas to strip all sensitive EXIF/GPS metadata
             $cleanPath = "private_media/{$asset->owner_user_id}/{$asset->public_id}_clean.jpg";
-            $cleanFullPath = $disk->path($cleanPath);
-            if (! is_dir(dirname($cleanFullPath))) {
-                mkdir(dirname($cleanFullPath), 0755, true);
-            }
-            imagejpeg($img, $cleanFullPath, 88);
+            ob_start();
+            imagejpeg($img, null, 88);
+            $cleanBytes = (string) ob_get_clean();
             imagedestroy($img);
 
-            $derivativeBytes = is_file($cleanFullPath) ? (int) filesize($cleanFullPath) : 0;
+            $disk->put($cleanPath, $cleanBytes);
 
             $asset->update([
                 'width' => $width,
                 'height' => $height,
                 'private_derivative_path' => $cleanPath,
+                'derivative_bytes' => strlen($cleanBytes),
+                'exif_stripped' => true,
+                'processing_state' => 'ready',
+            ]);
+        } elseif ($asset->media_kind === 'video') {
+            $tempDir = storage_path('app/private/transcode_tmp');
+            if (! is_dir($tempDir)) {
+                mkdir($tempDir, 0755, true);
+            }
+            $tmpIn = "{$tempDir}/{$asset->public_id}_in.mp4";
+            $tmpOut = "{$tempDir}/{$asset->public_id}_out.mp4";
+            $tmpPoster = "{$tempDir}/{$asset->public_id}_poster.jpg";
+            file_put_contents($tmpIn, $rawBytes);
+
+            $transcoded = app(VideoTranscodingService::class)->transcode($tmpIn, $tmpOut, $tmpPoster);
+            $derivativePath = $asset->private_original_path;
+            $derivativeBytes = $asset->source_bytes;
+
+            if ($transcoded['transcoded'] && $transcoded['output_path'] !== null && is_file($transcoded['output_path'])) {
+                $cleanVideoPath = "private_media/{$asset->owner_user_id}/{$asset->public_id}_clean.mp4";
+                $outBytes = (string) file_get_contents($transcoded['output_path']);
+                $disk->put($cleanVideoPath, $outBytes);
+                $derivativePath = $cleanVideoPath;
+                $derivativeBytes = strlen($outBytes);
+            }
+
+            $posterStoragePath = null;
+            if ($transcoded['poster_path'] !== null && is_file($transcoded['poster_path'])) {
+                $posterStoragePath = "private_media/{$asset->owner_user_id}/{$asset->public_id}_poster.jpg";
+                $disk->put($posterStoragePath, (string) file_get_contents($transcoded['poster_path']));
+            }
+
+            @unlink($tmpIn);
+            @unlink($tmpOut);
+            @unlink($tmpPoster);
+
+            $asset->update([
+                'width' => $transcoded['width'] ?? $asset->width,
+                'height' => $transcoded['height'] ?? $asset->height,
+                'duration_seconds' => $transcoded['duration_seconds'] ?? $asset->duration_seconds,
+                'private_derivative_path' => $derivativePath,
+                'public_teaser_path' => $posterStoragePath ?? $asset->public_teaser_path,
                 'derivative_bytes' => $derivativeBytes,
                 'exif_stripped' => true,
                 'processing_state' => 'ready',
             ]);
         } else {
-            // Video & PDF assets validated via signature inspection
+            // PDF & document assets validated via signature + malware scan
             $asset->update([
                 'private_derivative_path' => $asset->private_original_path,
                 'exif_stripped' => true,
@@ -357,11 +414,21 @@ final readonly class MediaPipelineService
         $this->assertViewerAuthorizedForContext($asset, $viewer, $contextType, $contextPublicId);
 
         $servePath = $asset->private_derivative_path ?? $asset->private_original_path;
-        if (! Storage::disk('local')->exists($servePath)) {
+        $diskName = $this->privateDiskName();
+        if (! Storage::disk($diskName)->exists($servePath)) {
             throw new AuthorizationException('Media object is unavailable.');
         }
 
-        return Storage::disk('local')->path($servePath);
+        if ($diskName === 'local') {
+            return Storage::disk('local')->path($servePath);
+        }
+
+        return $servePath;
+    }
+
+    public function privateDiskName(): string
+    {
+        return (string) config('filesystems.media_private_disk', 'local');
     }
 
     private function assertViewerAuthorizedForContext(
@@ -411,6 +478,30 @@ final readonly class MediaPipelineService
         if ($contextType === 'profile') {
             if (! in_array($asset->purpose, ['avatar', 'cover'], true)) {
                 throw new AuthorizationException('Media asset is not a public profile asset.');
+            }
+
+            return;
+        }
+
+        if ($contextType === 'message') {
+            if ($viewer === null) {
+                throw new AuthorizationException('Authentication is required to view message media.');
+            }
+            $message = \App\Domains\Messaging\Models\Message::query()->where('public_id', $contextPublicId)->firstOrFail();
+            $attached = \Illuminate\Support\Facades\DB::table('message_attachments')
+                ->where('message_id', $message->id)
+                ->where('media_asset_id', $asset->id)
+                ->exists();
+            if (! $attached) {
+                throw new AuthorizationException('Media asset does not belong to this message.');
+            }
+            $conversation = $message->conversation()->firstOrFail();
+            $isMod = $viewer->hasStaffCapability('moderation');
+            if (! $conversation->involves($viewer) && ! $isMod) {
+                throw new AuthorizationException('You are not a participant in this conversation.');
+            }
+            if (! $isMod && ! app(\App\Domains\Messaging\Services\MessagingService::class)->hasUnlockedMessage($viewer, $message)) {
+                throw new AuthorizationException('Locked message must be unlocked before accessing attachments.');
             }
 
             return;

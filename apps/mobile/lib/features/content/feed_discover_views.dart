@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'content_models.dart';
 import 'content_repository.dart';
 import 'creator_and_post_detail_screens.dart';
+import 'mobile_media_upload_service.dart';
 
 class FeedPostCard extends StatelessWidget {
   const FeedPostCard({
@@ -495,6 +496,8 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
   final _teaserCtrl = TextEditingController();
   String _accessMode = 'public_free';
   bool _submitting = false;
+  bool _uploading = false;
+  String? _attachedMediaId;
   String? _statusMessage;
 
   @override
@@ -502,6 +505,34 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
     _captionCtrl.dispose();
     _teaserCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickMedia({required bool isVideo}) async {
+    if (_uploading) return;
+    setState(() {
+      _uploading = true;
+      _statusMessage = null;
+    });
+    try {
+      final uploader = ref.read(mobileMediaUploadServiceProvider);
+      final id = isVideo
+          ? await uploader.pickAndUploadVideo(purpose: 'post_video')
+          : await uploader.pickAndUploadImage(purpose: 'post_image');
+      if (!mounted) return;
+      setState(() {
+        _uploading = false;
+        if (id != null && id.isNotEmpty) {
+          _attachedMediaId = id;
+          _statusMessage = 'Media uploaded ($id). Ready to publish.';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _uploading = false;
+        _statusMessage = 'Upload failed: $e';
+      });
+    }
   }
 
   Future<void> _publish() async {
@@ -516,12 +547,14 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
             accessMode: _accessMode,
             teaserText: _teaserCtrl.text,
             ppvPriceMinor: _accessMode == 'ppv' ? 500 : null,
+            mediaPublicIds: _attachedMediaId != null ? [_attachedMediaId!] : null,
           );
       _captionCtrl.clear();
       _teaserCtrl.clear();
       if (!mounted) return;
       setState(() {
         _submitting = false;
+        _attachedMediaId = null;
         _statusMessage = 'Post published successfully.';
       });
     } catch (e) {
@@ -529,6 +562,34 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
       setState(() {
         _submitting = false;
         _statusMessage = 'Publish failed: $e';
+      });
+    }
+  }
+
+  Future<void> _publishStory() async {
+    if (_submitting || _attachedMediaId == null) return;
+    setState(() {
+      _submitting = true;
+      _statusMessage = null;
+    });
+    try {
+      await ref.read(contentRepositoryProvider).publishStory(
+            mediaPublicId: _attachedMediaId!,
+            accessMode: _accessMode == 'ppv' ? 'subscribers' : _accessMode,
+            caption: _captionCtrl.text,
+          );
+      _captionCtrl.clear();
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _attachedMediaId = null;
+        _statusMessage = '24h Story published successfully.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _statusMessage = 'Story publish failed: $e';
       });
     }
   }
@@ -576,10 +637,45 @@ class _CreatorComposerViewState extends ConsumerState<CreatorComposerView> {
                     decoration: const InputDecoration(labelText: 'Public teaser label'),
                   ),
                 ],
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _uploading ? null : () => _pickMedia(isVideo: false),
+                      icon: const Icon(Icons.photo_library_outlined, size: 18),
+                      label: Text(_uploading ? 'Uploading...' : 'Attach Photo'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _uploading ? null : () => _pickMedia(isVideo: true),
+                      icon: const Icon(Icons.videocam_outlined, size: 18),
+                      label: const Text('Attach Video'),
+                    ),
+                    if (_attachedMediaId != null)
+                      InputChip(
+                        label: const Text('Media attached'),
+                        onDeleted: () => setState(() => _attachedMediaId = null),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _submitting ? null : _publish,
-                  child: Text(_submitting ? 'Publishing...' : 'Publish Now'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _submitting ? null : _publish,
+                        child: Text(_submitting ? 'Publishing...' : 'Publish Post'),
+                      ),
+                    ),
+                    if (_attachedMediaId != null) ...[
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: _submitting ? null : _publishStory,
+                        child: const Text('Publish 24h Story'),
+                      ),
+                    ],
+                  ],
                 ),
                 if (_statusMessage != null) ...[
                   const SizedBox(height: 12),

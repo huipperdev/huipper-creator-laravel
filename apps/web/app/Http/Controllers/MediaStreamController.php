@@ -6,8 +6,9 @@ use App\Domains\Content\Models\MediaAsset;
 use App\Domains\Content\Services\MediaPipelineService;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\PersonalAccessToken;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class MediaStreamController extends Controller
 {
@@ -15,7 +16,7 @@ class MediaStreamController extends Controller
         private readonly MediaPipelineService $mediaPipeline,
     ) {}
 
-    public function stream(Request $request, string $mediaPublicId): BinaryFileResponse
+    public function stream(Request $request, string $mediaPublicId): Response
     {
         $asset = MediaAsset::query()->where('public_id', $mediaPublicId)->firstOrFail();
 
@@ -32,7 +33,7 @@ class MediaStreamController extends Controller
             $viewer = $request->user();
         }
 
-        $filePath = $this->mediaPipeline->authorizeAndResolveStreamPath(
+        $resolvedPath = $this->mediaPipeline->authorizeAndResolveStreamPath(
             asset: $asset,
             viewer: $viewer,
             contextType: (string) $request->query('ctx', ''),
@@ -42,11 +43,18 @@ class MediaStreamController extends Controller
             signature: (string) $request->query('sig', ''),
         );
 
-        return response()->file($filePath, [
+        $headers = [
             'Content-Type' => $asset->detected_mime,
             'Cache-Control' => 'private, no-store, max-age=0',
             'X-Content-Type-Options' => 'nosniff',
             'Vary' => 'Authorization, Cookie',
-        ]);
+        ];
+
+        $diskName = $this->mediaPipeline->privateDiskName();
+        if ($diskName !== 'local') {
+            return Storage::disk($diskName)->response($resolvedPath, null, $headers);
+        }
+
+        return response()->file($resolvedPath, $headers);
     }
 }

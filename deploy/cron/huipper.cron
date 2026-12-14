@@ -1,0 +1,6 @@
+# Runs Laravel Scheduler every minute in UTC:
+# - posts:publish-scheduled (every minute)
+# - subscriptions:expire-lapsed (every 5 minutes)
+# - settlements:release-matured (hourly)
+# - stories:prune-expired (hourly)
+* * * * * www-data cd /var/www/huipper/apps/web && php artisan schedule:run >> /var/log/huipper/scheduler.log 2>&1

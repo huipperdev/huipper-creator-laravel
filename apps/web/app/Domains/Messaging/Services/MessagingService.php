@@ -103,17 +103,36 @@ final readonly class MessagingService
             }
         }
 
-        // If fan is sending, verify whether creator allows free fan messages
+        // Enforce creator messaging policy when a fan sends a standard message (PRD Sec 16)
         if (! $isCreatorSender) {
             $profile = CreatorProfile::query()->where('user_id', $conversation->creator_user_id)->first();
-            if ($profile !== null && ! $profile->allow_free_fan_messages && ($profile->paid_message_send_price_minor ?? 0) > 0) {
-                throw ValidationException::withMessages([
-                    'payment_required' => ['This creator requires paid pay-to-send checkout for fan messages.'],
-                ]);
+            if ($profile !== null) {
+                $policy = $profile->message_policy ?: ($profile->allow_free_fan_messages ? 'free_eligible' : 'paid_sending');
+
+                if ($policy === 'off') {
+                    throw new AuthorizationException('This creator has disabled direct messages.');
+                }
+
+                if ($policy === 'subscribers_only' && ! $this->entitlements->hasActiveSubscription($sender, $conversation->creator_user_id)) {
+                    throw new AuthorizationException('An active subscription is required to message this creator.');
+                }
+
+                $requiresPaidSend = (! $profile->allow_free_fan_messages || $policy === 'paid_sending')
+                    && ($profile->paid_message_send_price_minor ?? 0) > 0;
+                $subscriberExempt = (bool) ($profile->paid_send_subscriber_exempt ?? true)
+                    && $this->entitlements->hasActiveSubscription($sender, $conversation->creator_user_id);
+
+                if ($requiresPaidSend && ! $subscriberExempt) {
+                    throw ValidationException::withMessages([
+                        'payment_required' => ['This creator requires paid pay-to-send checkout for fan messages.'],
+                    ]);
+                }
             }
         }
 
-        return DB::transaction(function () use ($sender, $conversation, $clientUuid, $isLocked, $unlockPriceMinor, $body, $isCreatorSender): Message {
+        $attachmentIds = $this->resolveValidatedAttachmentIds($sender, (array) ($payload['media_public_ids'] ?? []));
+
+        return DB::transaction(function () use ($sender, $conversation, $clientUuid, $isLocked, $unlockPriceMinor, $body, $isCreatorSender, $attachmentIds): Message {
             $message = Message::query()->create([
                 'conversation_id' => $conversation->id,
                 'sender_user_id' => $sender->id,
@@ -125,6 +144,15 @@ final readonly class MessagingService
                 'unlock_currency' => 'USD',
                 'delivery_status' => 'delivered',
             ]);
+
+            foreach ($attachmentIds as $idx => $assetId) {
+                DB::table('message_attachments')->insert([
+                    'message_id' => $message->id,
+                    'media_asset_id' => $assetId,
+                    'sort_order' => $idx,
+                    'created_at' => now()->utc(),
+                ]);
+            }
 
             $this->finalizeDeliverySideEffects($conversation, $sender, $message, $isCreatorSender);
 
@@ -387,6 +415,32 @@ final readonly class MessagingService
     {
         $unlocked = $this->hasUnlockedMessage($viewer, $message);
 
+        $attachments = [];
+        if ($unlocked) {
+            $mediaIds = DB::table('message_attachments')
+                ->where('message_id', $message->id)
+                ->orderBy('sort_order')
+                ->pluck('media_asset_id')
+                ->all();
+
+            if ($mediaIds !== []) {
+                $pipeline = app(\App\Domains\Content\Services\MediaPipelineService::class);
+                $assets = \App\Domains\Content\Models\MediaAsset::query()->whereIn('id', $mediaIds)->get()->keyBy('id');
+                foreach ($mediaIds as $mid) {
+                    $asset = $assets->get($mid);
+                    if ($asset !== null) {
+                        $signed = $pipeline->issueSignedPlaybackUrl($asset, $viewer, 'message', $message->public_id);
+                        $attachments[] = [
+                            'public_id' => $asset->public_id,
+                            'media_kind' => $asset->media_kind,
+                            'playback_url' => $signed['url'],
+                            'expires_at_utc' => $signed['expires_at_utc'],
+                        ];
+                    }
+                }
+            }
+        }
+
         return [
             'public_id' => $message->public_id,
             'client_message_uuid' => $message->client_message_uuid,
@@ -398,9 +452,101 @@ final readonly class MessagingService
             'unlock_price_minor' => $message->unlock_price_minor,
             'unlock_currency' => $message->unlock_currency,
             'body' => $unlocked ? $message->body : null,
+            'attachments' => $attachments,
             'delivery_status' => $message->delivery_status,
             'created_at_utc' => $message->created_at?->utc()->toIso8601String(),
         ];
+    }
+
+    /**
+     * PRD MSG-01: Broadcasts ephemeral typing indicator over authenticated private channel.
+     */
+    public function sendTypingIndicator(User $actor, Conversation $conversation): void
+    {
+        $this->assertCanParticipate($actor, $conversation);
+        $recipientId = $actor->id === $conversation->fan_user_id
+            ? $conversation->creator_user_id
+            : $conversation->fan_user_id;
+        $recipient = User::query()->find($recipientId);
+        if ($recipient === null) {
+            return;
+        }
+
+        try {
+            event(new \App\Domains\Realtime\Events\RealtimeSessionBroadcast(
+                targetUserPublicId: $recipient->public_id,
+                eventType: 'messaging_typing',
+                payload: [
+                    'conversation_public_id' => $conversation->public_id,
+                    'sender_username' => $actor->username,
+                ],
+            ));
+        } catch (\Throwable) {
+        }
+    }
+
+    /**
+     * PRD Section 11: Story reply respecting creator's messaging policy & pricing.
+     *
+     * @return array{mode: 'delivered'|'payment_required', conversation_public_id: string, message?: Message, price_minor?: int, currency?: string}
+     */
+    public function replyToStory(User $fan, \App\Domains\Content\Models\Story $story, string $body): array
+    {
+        $access = $this->entitlements->evaluateStoryAccess($story, $fan);
+        if (! $access['allowed']) {
+            throw new AuthorizationException("Cannot reply to story: {$access['reason']}");
+        }
+
+        $creator = User::query()->findOrFail($story->creator_user_id);
+        $conversation = $this->openOrGetConversation($fan, $creator);
+        $profile = CreatorProfile::query()->where('user_id', $creator->id)->first();
+        $policy = $profile?->message_policy ?: (($profile?->allow_free_fan_messages ?? true) ? 'free_eligible' : 'paid_sending');
+
+        $requiresPaid = $profile !== null
+            && (! $profile->allow_free_fan_messages || $policy === 'paid_sending')
+            && ($profile->paid_message_send_price_minor ?? 0) > 0
+            && ! ((bool) ($profile->paid_send_subscriber_exempt ?? true) && $this->entitlements->hasActiveSubscription($fan, $creator->id));
+
+        if ($requiresPaid) {
+            return [
+                'mode' => 'payment_required',
+                'conversation_public_id' => $conversation->public_id,
+                'price_minor' => (int) $profile->paid_message_send_price_minor,
+                'currency' => $profile->paid_message_currency ?: 'USD',
+            ];
+        }
+
+        $msg = $this->sendMessage($fan, $conversation, [
+            'body' => "[Story reply] ".trim($body),
+        ]);
+
+        return [
+            'mode' => 'delivered',
+            'conversation_public_id' => $conversation->public_id,
+            'message' => $msg,
+        ];
+    }
+
+    /**
+     * @param  array<int, mixed>  $mediaPublicIds
+     * @return list<int>
+     */
+    private function resolveValidatedAttachmentIds(User $sender, array $mediaPublicIds): array
+    {
+        $ids = [];
+        foreach (array_slice($mediaPublicIds, 0, 5) as $pubId) {
+            $pubIdStr = trim((string) $pubId);
+            if ($pubIdStr === '') {
+                continue;
+            }
+            $asset = \App\Domains\Content\Models\MediaAsset::query()->where('public_id', $pubIdStr)->firstOrFail();
+            if ($asset->owner_user_id !== $sender->id || ! $asset->isPublishable()) {
+                throw new AuthorizationException('Message attachments must be processed media owned by the sender.');
+            }
+            $ids[] = $asset->id;
+        }
+
+        return $ids;
     }
 
     public function lockConversationByModerator(User $moderator, Conversation $conversation, string $reason): Conversation
@@ -473,6 +619,15 @@ final readonly class MessagingService
                 'action_url' => "/messages?c={$conversation->public_id}",
                 'payload' => ['conversation_public_id' => $conversation->public_id, 'message_public_id' => $message->public_id],
             ]);
+
+            \App\Domains\Engagement\Jobs\DispatchPushNotificationJob::dispatch(
+                userId: $recipient->id,
+                category: 'messaging',
+                title: "New message from @{$sender->username}",
+                body: $message->is_locked ? 'Locked message' : (string) $message->body,
+                containsPrivateOrLockedContent: true,
+                data: ['conversation_public_id' => $conversation->public_id],
+            );
 
             try {
                 event(new MessageBroadcast(

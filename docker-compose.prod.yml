@@ -1,0 +1,83 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - apps/web/.env
+    depends_on:
+      - mysql
+      - redis
+    volumes:
+      - media_private:/var/www/huipper/apps/web/storage/app/private
+
+  queue:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    command: php artisan queue:work redis --sleep=3 --tries=3 --max-time=3600
+    restart: unless-stopped
+    env_file:
+      - apps/web/.env
+    depends_on:
+      - mysql
+      - redis
+    volumes:
+      - media_private:/var/www/huipper/apps/web/storage/app/private
+
+  reverb:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    restart: unless-stopped
+    env_file:
+      - apps/web/.env
+    depends_on:
+      - redis
+    ports:
+      - "8080:8080"
+
+  ssr:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    command: php artisan inertia:start-ssr
+    restart: unless-stopped
+    env_file:
+      - apps/web/.env
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    command: sh -c "while true; do php artisan schedule:run --no-interaction; sleep 60; done"
+    restart: unless-stopped
+    env_file:
+      - apps/web/.env
+    depends_on:
+      - mysql
+      - redis
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: --default-time-zone=+00:00 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-change_me_strong}
+      MYSQL_DATABASE: ${DB_DATABASE:-creator_platform}
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+
+volumes:
+  mysql_data:
+  redis_data:
+  media_private:

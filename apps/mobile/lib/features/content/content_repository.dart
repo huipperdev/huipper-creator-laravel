@@ -97,6 +97,7 @@ class ContentRepository {
     required String accessMode,
     String? teaserText,
     int? ppvPriceMinor,
+    List<String>? mediaPublicIds,
   }) async {
     await apiClient.postJson(
       '/posts',
@@ -108,6 +109,23 @@ class ContentRepository {
           'teaser_text': teaserText.trim(),
         if (accessMode == 'ppv' && ppvPriceMinor != null)
           'ppv_price_minor': ppvPriceMinor,
+        if (mediaPublicIds != null && mediaPublicIds.isNotEmpty)
+          'media_public_ids': mediaPublicIds,
+      },
+    );
+  }
+
+  Future<void> publishStory({
+    required String mediaPublicId,
+    required String accessMode,
+    String? caption,
+  }) async {
+    await apiClient.postJson(
+      '/stories',
+      data: {
+        'media_public_id': mediaPublicId,
+        'access_mode': accessMode,
+        if (caption != null && caption.trim().isNotEmpty) 'caption': caption.trim(),
       },
     );
   }

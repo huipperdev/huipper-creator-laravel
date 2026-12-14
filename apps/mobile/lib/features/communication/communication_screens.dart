@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../bootstrap/bootstrap_service.dart';
 import 'chat_thread_screen.dart';
 import 'communication_models.dart';
 import 'communication_repository.dart';
+import 'mobile_rtc_stage_screen.dart';
 
 class MessagesAndCallsHubView extends ConsumerStatefulWidget {
   const MessagesAndCallsHubView({super.key});
@@ -81,6 +83,30 @@ class _MessagesAndCallsHubViewState
                           '@${s.creatorUsername} • ${s.accessMode} • ${s.viewerCountCurrent} watching',
                         ),
                         trailing: Chip(label: Text(s.status.toUpperCase())),
+                        onTap: () async {
+                          try {
+                            final res = await ref
+                                .read(apiClientProvider)
+                                .postJson('/live/${s.publicId}/join');
+                            final data = (res['data'] as Map<String, dynamic>?) ?? const {};
+                            final rtc = (data['rtc'] as Map<String, dynamic>?) ?? const {};
+                            if (!context.mounted) return;
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => MobileRtcStageScreen(
+                                  title: s.title,
+                                  livePublicId: s.publicId,
+                                  credentials: RtcSessionCredentials.fromJson(rtc),
+                                ),
+                              ),
+                            );
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Unable to join live stream: $e')),
+                            );
+                          }
+                        },
                       ),
                     ),
                 ],

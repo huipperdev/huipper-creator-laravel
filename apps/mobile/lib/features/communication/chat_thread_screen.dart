@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../bootstrap/bootstrap_service.dart';
 import 'communication_models.dart';
+import 'mobile_rtc_stage_screen.dart';
 
 class ChatMessageItem {
   const ChatMessageItem({
@@ -136,11 +137,15 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         data: {'call_type': callType},
       );
       final data = (res['data'] as Map<String, dynamic>?) ?? const {};
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Ringing @${widget.conversation.counterpartyUsername} ($callType call • ${data['call_public_id'] ?? 'active'})',
+      final rtc = (data['rtc'] as Map<String, dynamic>?) ?? const {};
+      final callId = data['call_public_id']?.toString();
+      if (mounted && rtc.isNotEmpty) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MobileRtcStageScreen(
+              title: '${callType.toUpperCase()} Call • @${widget.conversation.counterpartyUsername}',
+              callPublicId: callId,
+              credentials: RtcSessionCredentials.fromJson(rtc),
             ),
           ),
         );

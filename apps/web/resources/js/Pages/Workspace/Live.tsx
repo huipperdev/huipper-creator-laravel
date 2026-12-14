@@ -1,9 +1,11 @@
-import React from 'react';
-import { router, useForm } from '@inertiajs/react';
+import React, { useEffect, useState } from 'react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { MessageSquare, Power, Radio, Send, Users } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { StatusChip } from '@/components/ui/FormField';
 import { AgoraLiveStage } from '@/components/realtime/AgoraLiveStage';
+import { getReverbEcho } from '@/lib/echo';
+import type { SharedPageProps } from '@/types/platform';
 
 interface LiveSessionItem {
     public_id: string;
@@ -44,8 +46,70 @@ export default function Live({
     canGoLive: boolean;
     activeStage?: ActiveStageState | null;
 }) {
+    const { auth, realtime } = usePage<SharedPageProps>().props;
     const form = useForm({ title: '', access_mode: 'public' });
     const chatForm = useForm({ body: '' });
+    const [liveChat, setLiveChat] = useState(activeStage?.chat_messages ?? []);
+
+    useEffect(() => {
+        setLiveChat(activeStage?.chat_messages ?? []);
+    }, [activeStage?.public_id, activeStage?.chat_messages]);
+
+    useEffect(() => {
+        const echo = getReverbEcho(realtime);
+        if (!echo) return;
+
+        const liveId = activeStage?.public_id;
+        const userId = auth.user?.public_id;
+        const liveChannel = liveId ? echo.private(`live.${liveId}`) : null;
+        const userChannel = userId ? echo.private(`user.${userId}`) : null;
+
+        if (liveChannel) {
+            liveChannel.listen(
+                '.live.chat_message',
+                (event: {
+                    message?: {
+                        public_id: string;
+                        username: string;
+                        body: string;
+                        created_at_utc?: string;
+                    };
+                }) => {
+                    const incoming = event.message;
+                    if (!incoming) return;
+                    setLiveChat((prev) =>
+                        prev.some((m) => m.public_id === incoming.public_id)
+                            ? prev
+                            : [
+                                  ...prev,
+                                  {
+                                      public_id: incoming.public_id,
+                                      username: incoming.username,
+                                      body: incoming.body,
+                                      created_at: incoming.created_at_utc ?? '',
+                                  },
+                              ],
+                    );
+                },
+            );
+        }
+
+        if (userChannel) {
+            userChannel.listen('.realtime.live_terminated', () => {
+                router.visit('/live');
+            });
+        }
+
+        return () => {
+            if (liveChannel && liveId) {
+                liveChannel.stopListening('.live.chat_message');
+                echo.leave(`live.${liveId}`);
+            }
+            if (userChannel) {
+                userChannel.stopListening('.realtime.live_terminated');
+            }
+        };
+    }, [activeStage?.public_id, auth.user?.public_id, realtime]);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -104,10 +168,10 @@ export default function Live({
                         </div>
 
                         <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1 flex-1">
-                            {activeStage.chat_messages.length === 0 ? (
+                            {liveChat.length === 0 ? (
                                 <p className="text-xs cp-text-muted">Say hello in live chat.</p>
                             ) : (
-                                activeStage.chat_messages.map((msg) => (
+                                liveChat.map((msg) => (
                                     <div key={msg.public_id} className="text-xs">
                                         <span className="font-semibold">@{msg.username}: </span>
                                         <span>{msg.body}</span>

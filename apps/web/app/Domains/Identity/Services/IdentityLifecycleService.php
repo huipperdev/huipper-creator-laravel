@@ -384,6 +384,66 @@ final readonly class IdentityLifecycleService
         });
     }
 
+    /**
+     * PRD Section 29: Self-service personal data access/export (strictly scoped to the actor; zero secrets).
+     *
+     * @return array<string, mixed>
+     */
+    public function buildPersonalDataExport(User $user): array
+    {
+        $this->auditLogger->record(
+            actor: $user,
+            action: 'account.personal_data_exported',
+            targetType: 'user',
+            targetPublicId: $user->public_id,
+            reason: 'User downloaded personal data export',
+        );
+
+        return [
+            'exported_at_utc' => now()->utc()->toIso8601String(),
+            'account' => [
+                'public_id' => $user->public_id,
+                'display_name' => $user->display_name,
+                'username' => $user->username,
+                'email' => $user->email,
+                'email_verified_at' => $user->email_verified_at?->utc()->toIso8601String(),
+                'primary_role' => $user->primary_role,
+                'account_state' => $user->account_state,
+                'locale' => $user->locale,
+                'theme_preference' => $user->theme_preference,
+                'presence_visible' => (bool) $user->presence_visible,
+                'notification_preferences' => $user->notification_preferences ?? [],
+                'created_at_utc' => $user->created_at?->utc()->toIso8601String(),
+            ],
+            'consents' => $user->consents()
+                ->orderBy('id')
+                ->get(['consent_type', 'policy_version', 'accepted', 'recorded_at'])
+                ->toArray(),
+            'devices' => $user->devices()
+                ->orderByDesc('last_active_at')
+                ->get(['public_id', 'device_name', 'platform', 'last_active_at', 'revoked_at'])
+                ->toArray(),
+            'orders_as_buyer' => DB::table('orders')
+                ->where('buyer_user_id', $user->id)
+                ->orderByDesc('id')
+                ->limit(200)
+                ->get(['public_id', 'product_type', 'channel', 'provider', 'currency', 'gross_amount_minor', 'status', 'paid_at_utc'])
+                ->toArray(),
+            'subscriptions' => DB::table('subscriptions')
+                ->where('fan_user_id', $user->id)
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get(['public_id', 'provider', 'status', 'paid_through_at_utc', 'cancel_at_period_end'])
+                ->toArray(),
+            'posts_authored' => DB::table('posts')
+                ->where('creator_user_id', $user->id)
+                ->orderByDesc('id')
+                ->limit(200)
+                ->get(['public_id', 'access_mode', 'state', 'caption', 'published_at_utc'])
+                ->toArray(),
+        ];
+    }
+
     public function adminImposeRestriction(
         User $admin,
         User $target,

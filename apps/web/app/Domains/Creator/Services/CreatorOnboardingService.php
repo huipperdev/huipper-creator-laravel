@@ -294,6 +294,31 @@ final readonly class CreatorOnboardingService
                 $categoryId = $cat->id;
             }
 
+            $previousProfileMode = $profile->profile_mode;
+            $nextProfileMode = isset($input['profile_mode']) && in_array($input['profile_mode'], ['free', 'subscription'], true)
+                ? $input['profile_mode']
+                : $profile->profile_mode;
+
+            $nextMessagePolicy = isset($input['message_policy']) && in_array($input['message_policy'], ['off', 'free_eligible', 'subscribers_only', 'paid_sending'], true)
+                ? $input['message_policy']
+                : $profile->message_policy;
+
+            $nextCallPolicy = isset($input['call_policy']) && in_array($input['call_policy'], ['off', 'approved_contacts', 'subscribers_only'], true)
+                ? $input['call_policy']
+                : $profile->call_policy;
+
+            // Synchronize companion messaging & calling columns atomically (PRD Sec 07, 16, 18)
+            $allowFreeMessages = match ($nextMessagePolicy) {
+                'paid_sending' => false,
+                default => true,
+            };
+            $callsEnabled = $nextCallPolicy !== 'off';
+            $callsAccessMode = match ($nextCallPolicy) {
+                'off' => 'disabled',
+                'approved_contacts' => 'all_followers',
+                default => 'subscribers',
+            };
+
             $profile->update([
                 'primary_category_id' => $categoryId,
                 'headline' => isset($input['headline']) ? strip_tags(trim((string) $input['headline'])) : $profile->headline,
@@ -304,16 +329,55 @@ final readonly class CreatorOnboardingService
                 'external_links' => $sanitizedLinks !== [] ? $sanitizedLinks : ($input['external_links'] ?? $profile->external_links),
                 'location_label' => isset($input['location_label']) ? strip_tags(trim((string) $input['location_label'])) : $profile->location_label,
                 'location_visible' => isset($input['location_visible']) ? (bool) $input['location_visible'] : $profile->location_visible,
-                'profile_mode' => isset($input['profile_mode']) && in_array($input['profile_mode'], ['free', 'subscription'], true)
-                    ? $input['profile_mode']
-                    : $profile->profile_mode,
-                'message_policy' => isset($input['message_policy']) && in_array($input['message_policy'], ['off', 'free_eligible', 'subscribers_only', 'paid_sending'], true)
-                    ? $input['message_policy']
-                    : $profile->message_policy,
-                'call_policy' => isset($input['call_policy']) && in_array($input['call_policy'], ['off', 'approved_contacts', 'subscribers_only'], true)
-                    ? $input['call_policy']
-                    : $profile->call_policy,
+                'profile_mode' => $nextProfileMode,
+                'message_policy' => $nextMessagePolicy,
+                'allow_free_fan_messages' => $allowFreeMessages,
+                'paid_message_send_price_minor' => isset($input['paid_message_send_price_minor'])
+                    ? (int) $input['paid_message_send_price_minor']
+                    : $profile->paid_message_send_price_minor,
+                'paid_send_subscriber_exempt' => isset($input['paid_send_subscriber_exempt'])
+                    ? (bool) $input['paid_send_subscriber_exempt']
+                    : (bool) ($profile->paid_send_subscriber_exempt ?? true),
+                'call_policy' => $nextCallPolicy,
+                'calls_enabled' => $callsEnabled,
+                'calls_access_mode' => $callsAccessMode,
             ]);
+
+            // PRD Sec 07 & 12: Switching subscription -> free stops new subscription sales and schedules
+            // existing renewals to end at period-end while preserving already-paid access.
+            if ($previousProfileMode === 'subscription' && $nextProfileMode === 'free') {
+                \App\Domains\Subscription\Models\SubscriptionPlanVersion::query()
+                    ->where('creator_user_id', $creator->id)
+                    ->where('status', 'active')
+                    ->update(['status' => 'archived']);
+
+                $affectedCount = \App\Domains\Subscription\Models\Subscription::query()
+                    ->where('creator_user_id', $creator->id)
+                    ->whereIn('status', ['active', 'grace'])
+                    ->update([
+                        'cancel_at_period_end' => true,
+                        'canceled_at_utc' => now()->utc(),
+                        'status' => 'canceled_at_period_end',
+                    ]);
+
+                $this->auditLogger->record(
+                    actor: $creator,
+                    action: 'creator.profile_switched_to_free',
+                    targetType: 'creator_profile',
+                    targetPublicId: $profile->public_id,
+                    reason: 'Creator switched profile from subscription to free; renewals scheduled to stop at period end',
+                    beforeState: ['profile_mode' => 'subscription'],
+                    afterState: ['profile_mode' => 'free', 'subscriptions_set_cancel_at_period_end' => $affectedCount],
+                );
+
+                $this->outboxRecorder->record(
+                    eventType: 'CreatorSwitchedToFreeProfile',
+                    aggregateType: 'creator_profile',
+                    aggregatePublicId: $profile->public_id,
+                    payload: ['creator_public_id' => $creator->public_id, 'affected_subscriptions' => $affectedCount],
+                    actorPublicId: $creator->public_id,
+                );
+            }
 
             return $profile->fresh(['category', 'avatarMedia', 'coverMedia']) ?? $profile;
         });

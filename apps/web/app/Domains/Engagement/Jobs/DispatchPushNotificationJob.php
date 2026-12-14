@@ -2,18 +2,19 @@
 
 namespace App\Domains\Engagement\Jobs;
 
+use App\Domains\Engagement\Services\PushTransportService;
 use App\Domains\Identity\Models\UserDevice;
-use App\Domains\Operations\Models\IntegrationConfig;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 
 /**
  * PRD Section 20 (NOT-02): Queued FCM/APNs push notification dispatcher.
- * Strictly strips locked/private content from push previews and prunes invalid tokens.
+ * Strictly strips locked/private content from push previews, respects user preferences,
+ * and prunes invalid/unregistered device tokens independently of auth sessions.
  */
 class DispatchPushNotificationJob implements ShouldQueue
 {
@@ -44,7 +45,6 @@ class DispatchPushNotificationJob implements ShouldQueue
             ? 'You have a new private update. Open the app to view.'
             : mb_substr(strip_tags($this->body), 0, 140);
 
-        // Strip any accidental secret/private keys from push data
         $safeData = array_filter(
             $this->data,
             static fn ($k): bool => ! in_array(strtolower((string) $k), ['password', 'token', 'secret', 'body', 'media_url', 'signed_url'], true),
@@ -58,8 +58,21 @@ class DispatchPushNotificationJob implements ShouldQueue
         ];
     }
 
-    public function handle(): void
+    public function handle(?PushTransportService $transport = null): void
     {
+        $user = User::query()->find($this->userId);
+        if ($user === null || ! $user->isOperational()) {
+            return;
+        }
+
+        $prefs = is_array($user->notification_preferences) ? $user->notification_preferences : [];
+        if (in_array($this->category, ['messaging', 'live_call'], true) && array_key_exists('messages_push', $prefs) && ! $prefs['messages_push']) {
+            return;
+        }
+        if ($this->category === 'social' && array_key_exists('social_push', $prefs) && ! $prefs['social_push']) {
+            return;
+        }
+
         $devices = UserDevice::query()
             ->where('user_id', $this->userId)
             ->whereNull('revoked_at')
@@ -70,29 +83,18 @@ class DispatchPushNotificationJob implements ShouldQueue
             return;
         }
 
+        $transport ??= app(PushTransportService::class);
         $payload = $this->buildSafePayload();
-        $fcmEnabled = IntegrationConfig::query()->where('provider_key', 'fcm')->where('enabled', true)->exists();
-        $apnsEnabled = IntegrationConfig::query()->where('provider_key', 'apns')->where('enabled', true)->exists();
 
         foreach ($devices as $device) {
             $token = trim((string) $device->push_token);
-            if ($token === '' || str_starts_with($token, 'invalid_')) {
+            $provider = $device->platform === 'ios' ? 'apns' : 'fcm';
+            $result = $transport->send($provider, $token, $payload);
+
+            if ($result['invalid_token']) {
                 // Prune invalid token independently from identity session (PRD Section 06 & 20)
                 $device->update(['push_token' => null]);
-                continue;
             }
-
-            $provider = $device->platform === 'ios' ? 'apns' : 'fcm';
-            if (($provider === 'fcm' && ! $fcmEnabled) || ($provider === 'apns' && ! $apnsEnabled)) {
-                continue;
-            }
-
-            Log::info('Push notification dispatched', [
-                'provider' => $provider,
-                'device_public_id' => $device->public_id,
-                'category' => $this->category,
-                'title' => $payload['title'],
-            ]);
         }
     }
 }

@@ -52,13 +52,21 @@ final readonly class ModerationService
             Comment::query()->where('public_id', $targetPublicId)->firstOrFail();
         } elseif ($targetType === 'creator_profile') {
             User::query()->where('public_id', $targetPublicId)->firstOrFail();
+        } elseif ($targetType === 'message') {
+            $message = \App\Domains\Messaging\Models\Message::query()->where('public_id', $targetPublicId)->firstOrFail();
+            $conv = $message->conversation()->firstOrFail();
+            if (! $conv->involves($reporter)) {
+                throw new AuthorizationException('You can only report messages in your own conversations.');
+            }
+        } elseif ($targetType === 'live_session') {
+            \App\Domains\Realtime\Models\LiveSession::query()->where('public_id', $targetPublicId)->firstOrFail();
         } else {
             throw ValidationException::withMessages(['target_type' => ['Unsupported report target_type.']]);
         }
 
         $priority = in_array($reasonCode, ['imminent_harm', 'child_safety', 'illegal_content'], true)
             ? 'critical'
-            : (in_array($reasonCode, ['harassment', 'copyright', 'non_consensual'], true) ? 'urgent' : 'normal');
+            : ($targetType === 'live_session' || in_array($reasonCode, ['harassment', 'copyright', 'non_consensual'], true) ? 'urgent' : 'normal');
 
         // PRD Section 29 operational targets: critical immediate/15m, urgent 1h, normal 24h
         $slaDue = match ($priority) {
@@ -149,6 +157,24 @@ final readonly class ModerationService
                 } elseif ($actionTaken === 'restore') {
                     $comment->update(['state' => 'visible', 'deleted_at_utc' => null]);
                     Post::query()->where('id', $comment->post_id)->increment('comments_count');
+                }
+            } elseif ($targetType === 'message') {
+                $message = \App\Domains\Messaging\Models\Message::query()->with('sender')->where('public_id', $targetPublicId)->lockForUpdate()->firstOrFail();
+                $evidenceSnapshot = ['delivery_status_before' => $message->delivery_status];
+                $affectedOwnerPublicId = $message->sender?->public_id;
+                if (in_array($actionTaken, ['remove', 'quarantine'], true)) {
+                    $message->update([
+                        'body' => '[Removed by moderation]',
+                        'delivery_status' => 'deleted',
+                    ]);
+                }
+            } elseif ($targetType === 'live_session') {
+                $session = \App\Domains\Realtime\Models\LiveSession::query()->with('creator')->where('public_id', $targetPublicId)->lockForUpdate()->firstOrFail();
+                $evidenceSnapshot = ['status_before' => $session->status];
+                $affectedOwnerPublicId = $session->creator?->public_id;
+                if (in_array($actionTaken, ['remove', 'quarantine'], true) && in_array($session->status, ['live', 'reconnecting'], true)) {
+                    app(\App\Domains\Realtime\Services\AgoraRtcService::class)
+                        ->terminateLiveSessionByModerator($admin, $session, $reason);
                 }
             }
 
@@ -258,5 +284,38 @@ final readonly class ModerationService
 
             return $appeal->fresh() ?? $appeal;
         });
+    }
+
+    /**
+     * PRD Section 22: Bulk moderation executing per-item revision checks & returning per-item results.
+     *
+     * @param  list<array{target_type: string, target_public_id: string, expected_version?: int|null}>  $items
+     * @return list<array{target_public_id: string, ok: bool, error: string|null}>
+     */
+    public function executeBulkAction(User $admin, array $items, string $actionTaken, string $reason): array
+    {
+        if (! $admin->hasStaffCapability('moderation')) {
+            throw new AuthorizationException('Staff moderation capability is required.');
+        }
+
+        $results = [];
+        foreach (array_slice($items, 0, 50) as $item) {
+            $pubId = (string) ($item['target_public_id'] ?? '');
+            try {
+                $this->executeAction(
+                    admin: $admin,
+                    targetType: (string) ($item['target_type'] ?? 'post'),
+                    targetPublicId: $pubId,
+                    actionTaken: $actionTaken,
+                    reason: $reason,
+                    expectedVersion: isset($item['expected_version']) ? (int) $item['expected_version'] : null,
+                );
+                $results[] = ['target_public_id' => $pubId, 'ok' => true, 'error' => null];
+            } catch (\Throwable $e) {
+                $results[] = ['target_public_id' => $pubId, 'ok' => false, 'error' => $e->getMessage()];
+            }
+        }
+
+        return $results;
     }
 }

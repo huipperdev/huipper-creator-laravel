@@ -69,6 +69,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/purchases', [CommerceWebController::class, 'purchases'])->name('app.purchases');
     Route::post('/subscriptions/{subscriptionPublicId}/cancel', [CommerceWebController::class, 'cancelSubscription'])->name('app.subscriptions.cancel');
     Route::post('/checkout/start', [CommerceWebController::class, 'sandboxWebCheckout'])->name('app.checkout.start');
+    Route::get('/checkout/return/{orderPublicId}', [CommerceWebController::class, 'checkoutReturn'])->name('app.checkout.return');
     Route::get('/studio/earnings', [CommerceWebController::class, 'creatorEarnings'])->name('creator.earnings');
     Route::get('/studio/earnings/statement.csv', [CommerceWebController::class, 'downloadStatementCsv'])->name('creator.earnings.csv');
     Route::post('/studio/plans', [CommerceWebController::class, 'upsertPlans'])->name('creator.plans.upsert');
@@ -121,6 +122,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/settings/password', [WorkspaceController::class, 'updatePassword'])->name('app.settings.password');
     Route::post('/settings/email', [WorkspaceController::class, 'requestEmailChange'])->name('app.settings.email');
     Route::get('/settings/email/confirm/{token}', [WorkspaceController::class, 'confirmEmailChange'])->name('app.settings.email.confirm');
+    Route::get('/settings/data-export', [WorkspaceController::class, 'downloadPersonalDataExport'])->name('app.settings.data_export');
     Route::delete('/settings/devices/{devicePublicId}', [WorkspaceController::class, 'revokeDevice'])->name('app.settings.devices.revoke');
 
     // MFA & Step-Up Authentication
@@ -140,6 +142,7 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/users/{target:public_id}/restrict', [AdminConsoleController::class, 'restrictUser'])->name('users.restrict');
         Route::post('/users/{target:public_id}/suspend', [AdminConsoleController::class, 'suspendUser'])->name('users.suspend');
         Route::post('/users/{target:public_id}/reactivate', [AdminConsoleController::class, 'reactivateUser'])->name('users.reactivate');
+        Route::post('/users/{target:public_id}/support-notes', [AdminConsoleController::class, 'updateUserSupportNotes'])->name('users.support_notes');
 
         Route::get('/creators', [AdminContentModerationController::class, 'creators'])->name('creators.index');
         Route::post('/creators/applications/{application:public_id}/review', [AdminContentModerationController::class, 'reviewCreatorApplication'])->name('creators.review');
@@ -155,6 +158,7 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::get('/moderation', [AdminContentModerationController::class, 'moderationQueue'])->name('moderation.index');
         Route::post('/moderation/reports/{report:public_id}/resolve', [AdminContentModerationController::class, 'resolveReport'])->name('moderation.reports.resolve');
         Route::post('/moderation/appeals/{appeal:public_id}/resolve', [AdminContentModerationController::class, 'resolveAppeal'])->name('moderation.appeals.resolve');
+        Route::post('/moderation/bulk', [AdminContentModerationController::class, 'bulkModerate'])->name('moderation.bulk');
         Route::get('/communications', [AdminCommunicationAndGrowthController::class, 'communications'])->name('communications.index');
         Route::post('/communications/live/{session:public_id}/terminate', [AdminCommunicationAndGrowthController::class, 'terminateLive'])->name('communications.live.terminate');
         Route::post('/communications/conversations/{conversation:public_id}/lock', [AdminCommunicationAndGrowthController::class, 'lockConversation'])->name('communications.conversations.lock');
@@ -177,6 +181,7 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/support-cms/tickets/{ticket:public_id}', [AdminCommunicationAndGrowthController::class, 'updateTicket'])->name('support_cms.tickets.update');
         Route::post('/support-cms/cms', [AdminCommunicationAndGrowthController::class, 'publishCmsPage'])->name('support_cms.cms.publish');
         Route::post('/support-cms/email-templates/{templateKey}', [AdminCommunicationAndGrowthController::class, 'updateEmailTemplate'])->name('support_cms.email.update');
+        Route::post('/support-cms/email-templates/{templateKey}/test', [AdminCommunicationAndGrowthController::class, 'sendTestEmailTemplate'])->name('support_cms.email.test');
 
         // Plugin Manager & Theme Manager
         Route::get('/plugins', [AdminPluginAndThemeController::class, 'plugins'])->name('plugins.index');
@@ -234,5 +239,7 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/commerce/disputes/{dispute:public_id}/resolve', [AdminFinanceController::class, 'resolveDispute'])->name('commerce.disputes.resolve');
         Route::get('/payouts', [AdminFinanceController::class, 'payouts'])->name('payouts.index');
         Route::post('/payouts/{payout:public_id}/transition', [AdminFinanceController::class, 'transitionPayout'])->name('payouts.transition');
+        Route::post('/payouts/{payout:public_id}/retry', [AdminFinanceController::class, 'retryPayout'])->name('payouts.retry');
+        Route::post('/payouts/manual-adjustment', [AdminFinanceController::class, 'manualLedgerAdjustment'])->name('payouts.manual_adjustment');
     });
 });

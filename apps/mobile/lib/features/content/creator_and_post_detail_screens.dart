@@ -6,6 +6,7 @@ import '../../bootstrap/bootstrap_service.dart';
 import '../commerce/commerce_models.dart';
 import '../commerce/commerce_repository.dart';
 import '../commerce/commerce_screens.dart';
+import '../commerce/native_store_billing_service.dart';
 import '../communication/chat_thread_screen.dart';
 import '../communication/communication_models.dart';
 import 'content_models.dart';
@@ -288,11 +289,16 @@ class _CreatorProfileDetailScreenState extends ConsumerState<CreatorProfileDetai
                         for (final plan in _plans)
                           NativePlanOptionCard(
                             plan: plan,
-                            onPurchase: () => ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Opening native store purchase sheet...'),
-                              ),
-                            ),
+                            onPurchase: () async {
+                              final outcome = await ref
+                                  .read(nativeStoreBillingServiceProvider)
+                                  .purchaseSubscriptionPlan(plan);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(outcome.message)),
+                              );
+                              if (outcome.success) await _load();
+                            },
                           ),
                       ],
                       const SizedBox(height: 20),

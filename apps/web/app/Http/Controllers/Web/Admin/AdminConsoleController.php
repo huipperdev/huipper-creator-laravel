@@ -128,6 +128,33 @@ class AdminConsoleController extends Controller
         return back()->with('success', "Account @{$target->username} reactivated.");
     }
 
+    public function updateUserSupportNotes(Request $request, User $target): RedirectResponse
+    {
+        $validated = $request->validate([
+            'support_notes' => ['nullable', 'string', 'max:2000'],
+            'reason' => ['required', 'string', 'min:5', 'max:300'],
+        ]);
+
+        /** @var User $admin */
+        $admin = $request->user();
+        $before = ['has_notes' => $target->support_notes !== null && $target->support_notes !== ''];
+        $target->update([
+            'support_notes' => isset($validated['support_notes']) ? trim($validated['support_notes']) : null,
+        ]);
+
+        app(\App\Support\Audit\AuditLogger::class)->record(
+            actor: $admin,
+            action: 'admin.user_support_notes_updated',
+            targetType: 'user',
+            targetPublicId: $target->public_id,
+            reason: $validated['reason'],
+            beforeState: $before,
+            afterState: ['has_notes' => $target->support_notes !== null && $target->support_notes !== ''],
+        );
+
+        return back()->with('success', "Support notes updated for @{$target->username}.");
+    }
+
     public function staffSecurity(): Response
     {
         $staff = User::query()

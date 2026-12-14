@@ -128,14 +128,64 @@ class MobileAuthController extends Controller
 
     public function forgotPassword(Request $request): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'email' => ['required', 'string', 'email'],
         ]);
+
+        $normalized = strtolower(trim($validated['email']));
+        $user = User::query()->where('email_normalized', $normalized)->first();
+
+        if ($user !== null && $user->isOperational()) {
+            $plainToken = \Illuminate\Support\Str::random(64);
+            \Illuminate\Support\Facades\DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $normalized],
+                [
+                    'token' => \Illuminate\Support\Facades\Hash::make($plainToken),
+                    'created_at' => now()->utc(),
+                ]
+            );
+
+            $resetUrl = url("/reset-password/{$plainToken}?email=".urlencode($user->email));
+            try {
+                \Illuminate\Support\Facades\Mail::raw(
+                    "Reset your password using this one-time link (expires in 60 minutes):\n\n{$resetUrl}",
+                    fn ($msg) => $msg->to($user->email)->subject('Password reset instructions')
+                );
+            } catch (\Throwable) {
+            }
+        }
 
         // PRD Section 06: Non-enumerating recovery response regardless of email existence
         return ApiResponse::success([
             'message' => 'If an eligible account matches that address, password recovery instructions have been queued.',
         ]);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'string', 'email'],
+            'password' => ['required', 'confirmed', Password::min(10)->mixedCase()->numbers()],
+        ]);
+
+        $normalized = strtolower(trim($validated['email']));
+        $record = \Illuminate\Support\Facades\DB::table('password_reset_tokens')->where('email', $normalized)->first();
+        $user = User::query()->where('email_normalized', $normalized)->first();
+
+        $expired = $record === null
+            || $record->created_at === null
+            || \Carbon\Carbon::parse((string) $record->created_at)->addMinutes(60)->isPast();
+
+        if ($expired || $user === null || ! \Illuminate\Support\Facades\Hash::check($validated['token'], (string) $record->token)) {
+            return ApiResponse::error('INVALID_INPUT', 'This password reset token is invalid or has expired.', 422, retryable: false);
+        }
+
+        $user->update(['password' => $validated['password']]);
+        \Illuminate\Support\Facades\DB::table('password_reset_tokens')->where('email', $normalized)->delete();
+        $this->identityService->revokeAllUserSessions($user, $user, 'Mobile password reset completed');
+
+        return ApiResponse::success(['reset' => true]);
     }
 
     public function devices(Request $request): JsonResponse
@@ -158,6 +208,34 @@ class MobileAuthController extends Controller
             ->values();
 
         return ApiResponse::success($devices);
+    }
+
+    public function registerPushToken(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'push_token' => ['nullable', 'string', 'max:512'],
+            'platform' => ['nullable', 'string', 'in:android,ios,web'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $currentTokenId = $user->currentAccessToken()?->id;
+
+        $device = $currentTokenId !== null
+            ? UserDevice::query()->where('user_id', $user->id)->where('personal_access_token_id', $currentTokenId)->first()
+            : $user->devices()->whereNull('revoked_at')->latest('id')->first();
+
+        if ($device !== null) {
+            $device->update([
+                'push_token' => isset($validated['push_token']) && trim($validated['push_token']) !== ''
+                    ? trim($validated['push_token'])
+                    : null,
+                'platform' => $validated['platform'] ?? $device->platform,
+                'last_active_at' => now()->utc(),
+            ]);
+        }
+
+        return ApiResponse::success(['registered' => $device !== null]);
     }
 
     public function revokeDevice(Request $request, string $devicePublicId): JsonResponse
@@ -204,5 +282,64 @@ class MobileAuthController extends Controller
             'status' => $deletion->status,
             'scheduled_purge_at' => $deletion->scheduled_purge_at->toIso8601String(),
         ]);
+    }
+
+    public function settings(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success([
+            'display_name' => $user->display_name,
+            'theme_preference' => $user->theme_preference,
+            'locale' => $user->locale,
+            'presence_visible' => (bool) $user->presence_visible,
+            'notification_preferences' => $user->notification_preferences ?? [],
+            'pending_email' => $user->pending_email,
+        ]);
+    }
+
+    public function updateSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'display_name' => ['sometimes', 'string', 'min:2', 'max:80'],
+            'theme_preference' => ['sometimes', 'string', 'in:system,light,dark'],
+            'locale' => ['sometimes', 'string', 'min:2', 'max:12'],
+            'presence_visible' => ['sometimes', 'boolean'],
+            'notification_preferences' => ['sometimes', 'array'],
+            'notification_preferences.social_in_app' => ['sometimes', 'boolean'],
+            'notification_preferences.social_email' => ['sometimes', 'boolean'],
+            'notification_preferences.social_push' => ['sometimes', 'boolean'],
+            'notification_preferences.messages_push' => ['sometimes', 'boolean'],
+            'notification_preferences.commerce_email' => ['sometimes', 'boolean'],
+            'notification_preferences.marketing_email' => ['sometimes', 'boolean'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if (isset($validated['notification_preferences'])) {
+            $validated['notification_preferences'] = array_merge(
+                is_array($user->notification_preferences) ? $user->notification_preferences : [],
+                $validated['notification_preferences']
+            );
+        }
+
+        $user->update($validated);
+
+        return ApiResponse::success([
+            'display_name' => $user->display_name,
+            'theme_preference' => $user->theme_preference,
+            'locale' => $user->locale,
+            'presence_visible' => (bool) $user->presence_visible,
+            'notification_preferences' => $user->notification_preferences ?? [],
+        ]);
+    }
+
+    public function exportPersonalData(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return ApiResponse::success($this->identityService->buildPersonalDataExport($user));
     }
 }

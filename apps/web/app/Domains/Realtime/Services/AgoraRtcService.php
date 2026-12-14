@@ -6,6 +6,7 @@ use App\Domains\Creator\Models\CreatorProfile;
 use App\Domains\Engagement\Models\NotificationRecord;
 use App\Domains\Messaging\Models\Conversation;
 use App\Domains\Operations\Services\PluginRuntimeRegistry;
+use App\Domains\Realtime\Events\LiveChatBroadcast;
 use App\Domains\Realtime\Events\RealtimeSessionBroadcast;
 use App\Domains\Realtime\Models\CallSession;
 use App\Domains\Realtime\Models\LiveSession;
@@ -219,6 +220,19 @@ final readonly class AgoraRtcService
             throw ValidationException::withMessages(['session' => ['Live chat is only open while the session is live.']]);
         }
 
+        if ($session->chat_disabled && $user->id !== $session->creator_user_id) {
+            throw new AuthorizationException('Live chat is currently disabled for this stream.');
+        }
+
+        $kicked = DB::table('live_participants')
+            ->where('live_session_id', $session->id)
+            ->where('user_id', $user->id)
+            ->whereNotNull('kicked_at_utc')
+            ->exists();
+        if ($kicked) {
+            throw new AuthorizationException('You were removed from this live session.');
+        }
+
         $cleanBody = trim($body);
         if ($cleanBody === '') {
             throw ValidationException::withMessages(['body' => ['Chat message cannot be empty.']]);
@@ -235,12 +249,23 @@ final readonly class AgoraRtcService
             'created_at' => $now,
         ]);
 
-        return [
+        $chatPayload = [
             'public_id' => $publicId,
             'username' => $user->username,
             'body' => Str::limit($cleanBody, 500, ''),
             'created_at_utc' => $now->toIso8601String(),
         ];
+
+        try {
+            event(new LiveChatBroadcast(
+                livePublicId: $session->public_id,
+                message: $chatPayload,
+            ));
+        } catch (\Throwable) {
+            // Reverb broadcast failures must never roll back persisted chat messages
+        }
+
+        return $chatPayload;
     }
 
     public function endLiveSession(User $creator, LiveSession $session): LiveSession
@@ -259,7 +284,97 @@ final readonly class AgoraRtcService
     }
 
     /**
-     * PRD INT-08: Moderator live termination immediately blocks new joins/tokens,
+     * PRD Section 17 & INT-08: Re-evaluates entitlement/block/kick/session state before minting a fresh 5-min RTC token.
+     *
+     * @return array{session: LiveSession, rtc: array<string, string>}
+     */
+    public function renewLiveToken(User $viewer, LiveSession $session): array
+    {
+        return $this->joinLiveSession($viewer, $session);
+    }
+
+    /**
+     * PRD LIVE-03: Host or staff moderator removes a participant from a live stream.
+     */
+    public function kickLiveParticipant(User $actor, LiveSession $session, User $target, string $reason): LiveSession
+    {
+        $isHost = $actor->id === $session->creator_user_id;
+        $isMod = $actor->hasStaffCapability('moderation');
+        if (! $isHost && ! $isMod) {
+            throw new AuthorizationException('Only the stream host or a moderator can remove participants.');
+        }
+
+        if ($target->id === $session->creator_user_id) {
+            throw ValidationException::withMessages(['target' => ['Cannot kick the host; terminate the live session instead.']]);
+        }
+
+        DB::table('live_participants')->upsert(
+            [[
+                'live_session_id' => $session->id,
+                'user_id' => $target->id,
+                'role' => 'audience',
+                'joined_at_utc' => now()->utc(),
+                'left_at_utc' => now()->utc(),
+                'kicked_at_utc' => now()->utc(),
+            ]],
+            ['live_session_id', 'user_id'],
+            ['left_at_utc', 'kicked_at_utc']
+        );
+
+        $activeCount = DB::table('live_participants')
+            ->where('live_session_id', $session->id)
+            ->where('role', 'audience')
+            ->whereNull('left_at_utc')
+            ->whereNull('kicked_at_utc')
+            ->count();
+
+        $session->update(['viewer_count_current' => $activeCount]);
+
+        $this->auditLogger->record(
+            actor: $actor,
+            action: 'live.participant_kicked',
+            targetType: 'live_session',
+            targetPublicId: $session->public_id,
+            reason: $reason,
+            afterState: ['kicked_user_public_id' => $target->public_id],
+        );
+
+        try {
+            event(new RealtimeSessionBroadcast(
+                targetUserPublicId: $target->public_id,
+                eventType: 'live_kicked',
+                payload: ['live_public_id' => $session->public_id, 'reason' => $reason],
+            ));
+        } catch (\Throwable) {
+        }
+
+        return $session->fresh() ?? $session;
+    }
+
+    /**
+     * PRD LIVE-03: Host or staff moderator toggles live chat enabled/disabled.
+     */
+    public function setLiveChatDisabled(User $actor, LiveSession $session, bool $disabled, ?string $reason = null): LiveSession
+    {
+        if ($actor->id !== $session->creator_user_id && ! $actor->hasStaffCapability('moderation')) {
+            throw new AuthorizationException('Only the stream host or a moderator can toggle live chat.');
+        }
+
+        $session->update(['chat_disabled' => $disabled]);
+
+        $this->auditLogger->record(
+            actor: $actor,
+            action: $disabled ? 'live.chat_disabled' : 'live.chat_enabled',
+            targetType: 'live_session',
+            targetPublicId: $session->public_id,
+            reason: $reason ?? ($disabled ? 'Live chat disabled' : 'Live chat enabled'),
+        );
+
+        return $session->fresh() ?? $session;
+    }
+
+    /**
+     * PRD INT-08: Moderator terminates a live session immediately,
      * notifies participants via Reverb, and writes an immutable audit log entry.
      */
     public function terminateLiveSessionByModerator(User $moderator, LiveSession $session, string $reason): LiveSession
@@ -335,15 +450,19 @@ final readonly class AgoraRtcService
             throw new AuthorizationException('Calls are unavailable between these accounts.');
         }
 
-        // Enforce creator call policy when a fan initiates the call
+        // Enforce creator call policy when a fan initiates the call (PRD Sec 18)
         $profile = CreatorProfile::query()->where('user_id', $conversation->creator_user_id)->first();
-        if ($profile !== null && (! $profile->calls_enabled || $profile->calls_access_mode === 'disabled')) {
-            throw new AuthorizationException('This creator has disabled 1:1 calls.');
-        }
+        if ($profile !== null) {
+            $callPolicy = $profile->call_policy;
+            if (! $profile->calls_enabled || $profile->calls_access_mode === 'disabled') {
+                throw new AuthorizationException('This creator has disabled 1:1 calls.');
+            }
 
-        if ($caller->id === $conversation->fan_user_id && $profile !== null) {
-            if ($profile->calls_access_mode === 'subscribers' && ! $this->entitlements->hasActiveSubscription($caller, $conversation->creator_user_id)) {
-                throw new AuthorizationException('An active subscription is required to call this creator.');
+            if ($caller->id === $conversation->fan_user_id) {
+                $requiresSub = $profile->calls_access_mode === 'subscribers' || $callPolicy === 'subscribers_only';
+                if ($requiresSub && ! $this->entitlements->hasActiveSubscription($caller, $conversation->creator_user_id)) {
+                    throw new AuthorizationException('An active subscription is required to call this creator.');
+                }
             }
         }
 
@@ -389,6 +508,15 @@ final readonly class AgoraRtcService
                 'action_url' => "/messages?c={$conversation->public_id}",
                 'payload' => ['call_public_id' => $call->public_id, 'call_type' => $callType],
             ]);
+
+            \App\Domains\Engagement\Jobs\DispatchPushNotificationJob::dispatch(
+                userId: $callee->id,
+                category: 'live_call',
+                title: "Incoming {$callType} call",
+                body: "@{$caller->username} is calling you.",
+                containsPrivateOrLockedContent: false,
+                data: ['conversation_public_id' => $conversation->public_id, 'call_public_id' => $call->public_id],
+            );
 
             try {
                 event(new RealtimeSessionBroadcast(
@@ -506,5 +634,77 @@ final readonly class AgoraRtcService
         }
 
         return $call->fresh() ?? $call;
+    }
+
+    /**
+     * PRD Section 18 & INT-08: Re-validates participant eligibility before renewing a 5-min 1:1 call RTC token.
+     *
+     * @return array{call: CallSession, rtc: array<string, string>}
+     */
+    public function renewCallToken(User $actor, CallSession $call): array
+    {
+        if (! in_array($call->status, ['ringing', 'active'], true)) {
+            throw new AuthorizationException('Call is no longer active.');
+        }
+        if ($call->caller_user_id !== $actor->id && $call->callee_user_id !== $actor->id) {
+            throw new AuthorizationException('Only call participants may renew call credentials.');
+        }
+
+        $otherId = $call->caller_user_id === $actor->id ? $call->callee_user_id : $call->caller_user_id;
+        if (! $actor->isOperational() || $this->entitlements->isBlockedBetween($actor, $otherId)) {
+            $this->endCall($actor, $call);
+            throw new AuthorizationException('Call terminated due to block or account state.');
+        }
+
+        $conversation = Conversation::query()->find($call->conversation_id);
+        if ($conversation !== null && $actor->id === $conversation->fan_user_id) {
+            $profile = CreatorProfile::query()->where('user_id', $conversation->creator_user_id)->first();
+            $requiresSub = $profile !== null && ($profile->calls_access_mode === 'subscribers' || $profile->call_policy === 'subscribers_only');
+            if ($requiresSub && ! $this->entitlements->hasActiveSubscription($actor, $conversation->creator_user_id)) {
+                $this->endCall($actor, $call);
+                throw new AuthorizationException('Subscription expired; call ended.');
+            }
+        }
+
+        return [
+            'call' => $call,
+            'rtc' => $this->issueRtcToken($call->agora_channel_name, $actor, 'publisher'),
+        ];
+    }
+
+    /**
+     * PRD Section 18: Call history list for a fan or creator (type, start time, duration, outcome).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function callHistoryForUser(User $user, int $limit = 30): array
+    {
+        return CallSession::query()
+            ->with(['caller:id,public_id,username,display_name', 'callee:id,public_id,username,display_name'])
+            ->where(fn ($q) => $q->where('caller_user_id', $user->id)->orWhere('callee_user_id', $user->id))
+            ->orderByDesc('id')
+            ->limit(max(1, min(100, $limit)))
+            ->get()
+            ->map(function (CallSession $c) use ($user): array {
+                $isCaller = $c->caller_user_id === $user->id;
+                $other = $isCaller ? $c->callee : $c->caller;
+
+                return [
+                    'public_id' => $c->public_id,
+                    'call_type' => $c->call_type,
+                    'direction' => $isCaller ? 'outgoing' : 'incoming',
+                    'status' => $c->status,
+                    'duration_seconds' => $c->duration_seconds,
+                    'started_at_utc' => $c->started_at_utc?->utc()->toIso8601String(),
+                    'ended_at_utc' => $c->ended_at_utc?->utc()->toIso8601String(),
+                    'counterparty' => [
+                        'public_id' => $other?->public_id,
+                        'username' => $other?->username ?? 'user',
+                        'display_name' => $other?->display_name ?? 'User',
+                    ],
+                ];
+            })
+            ->values()
+            ->all();
     }
 }

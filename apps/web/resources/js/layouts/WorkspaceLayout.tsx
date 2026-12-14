@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Bell,
@@ -9,6 +9,7 @@ import {
     LifeBuoy,
     LogOut,
     MessageSquare,
+    PhoneCall,
     Radio,
     Receipt,
     Settings,
@@ -18,12 +19,35 @@ import {
     Users,
 } from 'lucide-react';
 import { BrandThemeProvider } from '@/theme/ThemeProvider';
+import { getReverbEcho } from '@/lib/echo';
 import type { SharedPageProps } from '@/types/platform';
 
 export function WorkspaceLayout({ title, children }: { title: string; children: React.ReactNode }) {
-    const { branding, auth, flash, url } = usePage<SharedPageProps & { url?: string }>().props;
+    const { branding, auth, flash, realtime, url } = usePage<SharedPageProps & { url?: string }>().props;
     const currentPath = typeof window !== 'undefined' ? window.location.pathname : (url ?? '/feed');
     const user = auth.user;
+    const [incomingCall, setIncomingCall] = useState<{ caller: string; callType: string } | null>(null);
+
+    useEffect(() => {
+        if (!user?.public_id) return;
+        const echo = getReverbEcho(realtime);
+        if (!echo) return;
+
+        const channel = echo.private(`user.${user.public_id}`);
+        channel.listen(
+            '.realtime.call_ringing',
+            (event: { payload?: { caller_username?: string; call_type?: string } }) => {
+                setIncomingCall({
+                    caller: event.payload?.caller_username ?? 'someone',
+                    callType: event.payload?.call_type ?? 'audio',
+                });
+            },
+        );
+
+        return () => {
+            channel.stopListening('.realtime.call_ringing');
+        };
+    }, [user?.public_id, realtime]);
 
     const isApprovedCreator = user?.primary_role === 'creator' && user?.creator_review_state === 'approved';
 
@@ -128,6 +152,38 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
                     </header>
 
                     <div className="mx-auto w-full max-w-4xl flex-1 p-4 md:p-8 space-y-4">
+                        {incomingCall && (
+                            <div
+                                role="alert"
+                                className="cp-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+                                style={{ borderColor: 'var(--cp-primary)' }}
+                            >
+                                <div className="flex items-center gap-2.5">
+                                    <PhoneCall className="h-4 w-4" style={{ color: 'var(--cp-primary)' }} />
+                                    <span>
+                                        Incoming {incomingCall.callType} call from{' '}
+                                        <strong>@{incomingCall.caller}</strong>
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Link
+                                        href="/messages"
+                                        onClick={() => setIncomingCall(null)}
+                                        className="cp-btn-primary rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                                    >
+                                        Open Messages
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIncomingCall(null)}
+                                        className="cp-btn-secondary rounded-[8px] px-2.5 py-1.5 text-xs"
+                                    >
+                                        Dismiss
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
                         {user && !user.email_verified && (
                             <div
                                 role="alert"

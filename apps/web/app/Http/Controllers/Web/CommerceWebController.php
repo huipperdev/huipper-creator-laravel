@@ -114,7 +114,7 @@ class CommerceWebController extends Controller
         return back()->with('success', 'Subscription renewal canceled. Your paid access remains active through the end of the current period.');
     }
 
-    public function sandboxWebCheckout(Request $request): RedirectResponse
+    public function sandboxWebCheckout(Request $request): RedirectResponse|\Symfony\Component\HttpFoundation\Response
     {
         $validated = $request->validate([
             'product_type' => ['required', 'string', 'in:subscription,ppv_post'],
@@ -124,6 +124,19 @@ class CommerceWebController extends Controller
 
         /** @var User $buyer */
         $buyer = $request->user();
+        $stripeAdapter = app(\App\Domains\Commerce\Adapters\StripeConnectAdapter::class);
+        $stripeCreds = $stripeAdapter->resolveCredentials();
+        $useLiveStripe = $stripeCreds['mode'] === 'production' && ! empty($stripeCreds['secret_key']);
+
+        if ($useLiveStripe) {
+            $quote = $this->commerce->createQuote($buyer, array_merge($validated, ['provider' => 'stripe_connect']));
+            $order = $this->commerce->createOrderFromQuote($buyer, $quote->public_id, 'web');
+            $returnUrl = route('app.checkout.return', ['orderPublicId' => $order->public_id]);
+            $session = $stripeAdapter->createCheckoutSession($order, $returnUrl.'?state=success', $returnUrl.'?state=canceled');
+
+            return Inertia::location($session['checkout_url']);
+        }
+
         $quote = $this->commerce->createQuote($buyer, array_merge($validated, ['provider' => 'sandbox_web']));
         $order = $this->commerce->createOrderFromQuote($buyer, $quote->public_id, 'web');
 
@@ -134,6 +147,32 @@ class CommerceWebController extends Controller
         );
 
         return back()->with('success', 'Payment verified and access unlocked.');
+    }
+
+    public function checkoutReturn(Request $request, string $orderPublicId): Response
+    {
+        /** @var User $buyer */
+        $buyer = $request->user();
+        $order = Order::query()
+            ->with('creator:id,public_id,username,display_name')
+            ->where('public_id', $orderPublicId)
+            ->firstOrFail();
+
+        abort_unless($order->buyer_user_id === $buyer->id, 403, 'You do not own this checkout order.');
+
+        return Inertia::render('Workspace/CheckoutReturn', [
+            'order' => [
+                'public_id' => $order->public_id,
+                'product_type' => $order->product_type,
+                'provider' => $order->provider,
+                'status' => $order->status,
+                'gross_formatted' => (new Money($order->gross_amount_minor, $order->currency))->formatted(),
+                'creator_username' => $order->creator?->username ?? 'creator',
+                'creator_display_name' => $order->creator?->display_name ?? 'Creator',
+                'paid_at_utc' => $order->paid_at_utc?->utc()->toIso8601String(),
+            ],
+            'canceled' => $request->query('state') === 'canceled',
+        ]);
     }
 
     public function creatorEarnings(Request $request): Response

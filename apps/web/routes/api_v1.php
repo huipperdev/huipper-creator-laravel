@@ -31,6 +31,7 @@ Route::middleware(['mobile.client'])->group(function (): void {
         Route::post('/auth/register', [MobileAuthController::class, 'register'])->name('auth.register');
         Route::post('/auth/login', [MobileAuthController::class, 'login'])->name('auth.login');
         Route::post('/auth/forgot-password', [MobileAuthController::class, 'forgotPassword'])->name('auth.forgot');
+        Route::post('/auth/reset-password', [MobileAuthController::class, 'resetPassword'])->name('auth.reset');
     });
 
     // Authenticated fan & creator operations (Sanctum per-device revocable tokens)
@@ -42,8 +43,12 @@ Route::middleware(['mobile.client'])->group(function (): void {
             ->name('auth.email.resend');
 
         Route::get('/devices', [MobileAuthController::class, 'devices'])->name('devices.index');
+        Route::post('/devices/push-token', [MobileAuthController::class, 'registerPushToken'])->name('devices.push_token');
         Route::delete('/devices/{devicePublicId}', [MobileAuthController::class, 'revokeDevice'])->name('devices.revoke');
 
+        Route::get('/settings', [MobileAuthController::class, 'settings'])->name('settings.show');
+        Route::patch('/settings', [MobileAuthController::class, 'updateSettings'])->name('settings.update');
+        Route::get('/account/export', [MobileAuthController::class, 'exportPersonalData'])->name('account.export');
         Route::post('/account/deletion-request', [MobileAuthController::class, 'requestDeletion'])
             ->middleware('idempotent:account_deletion')
             ->name('account.deletion');
@@ -82,6 +87,7 @@ Route::middleware(['mobile.client'])->group(function (): void {
 
         Route::post('/stories', [ContentApiController::class, 'publishStory'])->name('stories.store');
         Route::post('/stories/{storyPublicId}/view', [ContentApiController::class, 'recordStoryView'])->name('stories.view');
+        Route::post('/stories/{storyPublicId}/reply', [CommunicationAndGrowthApiController::class, 'replyToStory'])->name('stories.reply');
         Route::delete('/stories/{storyPublicId}', [ContentApiController::class, 'deleteStory'])->name('stories.destroy');
         Route::get('/creator/stories/archive', [ContentApiController::class, 'creatorStoryArchive'])->name('creator.stories.archive');
 
@@ -109,15 +115,23 @@ Route::middleware(['mobile.client'])->group(function (): void {
         Route::get('/conversations/{conversationPublicId}/messages', [CommunicationAndGrowthApiController::class, 'conversationMessages'])->name('conversations.messages');
         Route::post('/conversations/{conversationPublicId}/messages', [CommunicationAndGrowthApiController::class, 'sendMessage'])->name('conversations.messages.send');
         Route::post('/conversations/{conversationPublicId}/read', [CommunicationAndGrowthApiController::class, 'markConversationRead'])->name('conversations.read');
+        Route::post('/conversations/{conversationPublicId}/typing', [CommunicationAndGrowthApiController::class, 'sendTypingIndicator'])->name('conversations.typing');
         Route::post('/messages/{messagePublicId}/unlock', [CommunicationAndGrowthApiController::class, 'checkoutLockedMessageUnlock'])->name('messages.unlock');
         Route::post('/conversations/{conversationPublicId}/paid-send', [CommunicationAndGrowthApiController::class, 'checkoutPaidFanMessage'])->name('conversations.paid_send');
 
         Route::post('/live', [CommunicationAndGrowthApiController::class, 'startLive'])->name('live.start');
         Route::post('/live/{livePublicId}/join', [CommunicationAndGrowthApiController::class, 'joinLive'])->name('live.join');
+        Route::post('/live/{livePublicId}/renew', [CommunicationAndGrowthApiController::class, 'renewLiveToken'])->name('live.renew');
+        Route::post('/live/{livePublicId}/reconnecting', [CommunicationAndGrowthApiController::class, 'markLiveReconnecting'])->name('live.reconnecting');
+        Route::post('/live/{livePublicId}/reconnected', [CommunicationAndGrowthApiController::class, 'markLiveReconnected'])->name('live.reconnected');
+        Route::post('/live/{livePublicId}/kick', [CommunicationAndGrowthApiController::class, 'kickLiveParticipant'])->name('live.kick');
+        Route::post('/live/{livePublicId}/chat-toggle', [CommunicationAndGrowthApiController::class, 'toggleLiveChat'])->name('live.chat_toggle');
         Route::post('/live/{livePublicId}/chat', [CommunicationAndGrowthApiController::class, 'postLiveChat'])->name('live.chat');
         Route::post('/live/{livePublicId}/end', [CommunicationAndGrowthApiController::class, 'endLive'])->name('live.end');
 
+        Route::get('/calls', [CommunicationAndGrowthApiController::class, 'callHistory'])->name('calls.index');
         Route::post('/conversations/{conversationPublicId}/calls', [CommunicationAndGrowthApiController::class, 'initiateCall'])->name('calls.initiate');
+        Route::post('/calls/{callPublicId}/token', [CommunicationAndGrowthApiController::class, 'renewCallToken'])->name('calls.token');
         Route::post('/calls/{callPublicId}/accept', [CommunicationAndGrowthApiController::class, 'acceptCall'])->name('calls.accept');
         Route::post('/calls/{callPublicId}/decline', [CommunicationAndGrowthApiController::class, 'declineCall'])->name('calls.decline');
         Route::post('/calls/{callPublicId}/end', [CommunicationAndGrowthApiController::class, 'endCall'])->name('calls.end');

@@ -35,4 +35,35 @@ return [
         ],
     ],
 
+    'stripe' => [
+        'key' => env('STRIPE_KEY'),
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+    ],
+
+    'agora' => [
+        'app_id' => env('AGORA_APP_ID', 'agora_sandbox_app'),
+        'app_certificate' => env('AGORA_APP_CERTIFICATE'),
+    ],
+
+    'fcm' => [
+        'project_id' => env('FCM_PROJECT_ID'),
+    ],
+
+    'apns' => [
+        'bundle_id' => env('APNS_BUNDLE_ID'),
+    ],
+
+    'media' => [
+        'ffmpeg_bin' => env('FFMPEG_BIN', 'ffmpeg'),
+        'ffprobe_bin' => env('FFPROBE_BIN', 'ffprobe'),
+        'clamav_enabled' => env('CLAMAV_ENABLED', false),
+        'clamav_bin' => env('CLAMAV_BIN', 'clamdscan'),
+    ],
+
+    'mobile_links' => [
+        'android_sha256' => env('ANDROID_APP_LINK_SHA256'),
+        'apple_team_id' => env('APPLE_TEAM_ID'),
+    ],
+
 ];
