@@ -1,6 +1,7 @@
 import React from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { Compass, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { BrandThemeProvider, useBrandTheme } from '@/theme/ThemeProvider';
 import type { SharedPageProps } from '@/types/platform';
 
@@ -26,18 +27,16 @@ function PublicShell({
             </Head>
 
             <header
-                className="sticky top-0 z-30 border-b"
-                style={{ backgroundColor: 'var(--cp-surface-elevated)', borderColor: 'var(--cp-border)' }}
+                className="sticky top-0 z-30 border-b backdrop-blur-sm"
+                style={{
+                    backgroundColor: 'color-mix(in srgb, var(--cp-surface-elevated) 92%, transparent)',
+                    borderColor: 'var(--cp-border)',
+                }}
             >
-                <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-                    <div className="flex items-center gap-6">
-                        <Link href="/" className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
-                            <span
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-sm font-bold"
-                                style={{ backgroundColor: 'var(--cp-primary)', color: 'var(--cp-on-primary)' }}
-                            >
-                                {branding.app_name.slice(0, 1).toUpperCase()}
-                            </span>
+                <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+                    <div className="flex items-center gap-7">
+                        <Link href="/" className="flex items-center gap-2.5 text-base font-medium tracking-tight">
+                            <BrandMark size={24} />
                             <span>{branding.app_name}</span>
                         </Link>
                         <nav aria-label="Public navigation" className="hidden items-center gap-4 sm:flex">
@@ -80,16 +79,17 @@ function PublicShell({
                                 </Link>
                             </div>
                         ) : (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-4">
                                 <Link
                                     href="/login"
-                                    className="cp-btn-secondary inline-flex min-h-[40px] items-center rounded-[10px] px-3.5 text-sm font-medium"
+                                    className="text-sm font-medium transition-opacity hover:opacity-75"
+                                    style={{ color: 'var(--cp-text-primary)' }}
                                 >
                                     Log in
                                 </Link>
                                 <Link
                                     href="/register"
-                                    className="cp-btn-primary inline-flex min-h-[40px] items-center rounded-[10px] px-4 text-sm font-semibold"
+                                    className="cp-btn-primary inline-flex min-h-[36px] items-center rounded-[8px] px-3.5 text-sm font-medium"
                                 >
                                     Sign up
                                 </Link>

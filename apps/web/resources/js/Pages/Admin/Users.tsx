@@ -103,23 +103,23 @@ export default function Users({
                 </form>
 
                 <div className="cp-card overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead className="border-b text-xs uppercase cp-text-muted">
+                    <table className="cp-table">
+                        <thead>
                             <tr>
-                                <th className="px-4 py-3">Identity</th>
-                                <th className="px-4 py-3">Role</th>
-                                <th className="px-4 py-3">State & Restrictions</th>
-                                <th className="px-4 py-3">MFA</th>
-                                <th className="px-4 py-3 text-right">Actions</th>
+                                <th>Identity</th>
+                                <th>Role</th>
+                                <th>State & Restrictions</th>
+                                <th>MFA</th>
+                                <th className="text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y">
+                        <tbody>
                             {users.data.map((u) => (
                                 <tr key={u.public_id}>
-                                    <td className="px-4 py-3">
-                                        <p className="font-semibold">{u.display_name}</p>
-                                        <p className="text-xs cp-text-muted">
-                                            @{u.username} • {u.email}
+                                    <td>
+                                        <p className="font-medium">{u.display_name}</p>
+                                        <p className="cp-mono text-xs cp-text-muted">
+                                            @{u.username} · {u.email}
                                         </p>
                                     </td>
                                     <td className="px-4 py-3">

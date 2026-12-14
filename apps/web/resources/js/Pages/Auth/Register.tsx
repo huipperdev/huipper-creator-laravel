@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useForm } from '@inertiajs/react';
 import { PublicLayout } from '@/layouts/PublicLayout';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 
@@ -32,13 +33,15 @@ export default function Register({
 
     return (
         <PublicLayout title="Create Account">
-            <div className="mx-auto max-w-lg cp-card p-6 sm:p-8 space-y-6">
-                <div>
-                    <h1 className="text-2xl font-bold">Create your account</h1>
-                    <p className="text-sm cp-text-muted mt-1">
-                        Every account starts as a Fan. You can apply for Creator publishing approval from your workspace after verifying your email.
-                    </p>
-                </div>
+            <div className="mx-auto max-w-[540px] py-2 sm:py-6">
+                <div className="cp-card p-6 sm:p-8 space-y-6">
+                    <div className="space-y-2">
+                        <BrandMark size={24} />
+                        <h1 className="text-2xl font-medium tracking-tight pt-1">Create your account</h1>
+                        <p className="text-sm cp-text-muted leading-relaxed">
+                            Every account starts as a Fan. Apply for Creator publishing access inside your workspace once verified.
+                        </p>
+                    </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -188,12 +191,13 @@ export default function Register({
                     </Button>
                 </form>
 
-                <p className="text-center text-sm cp-text-muted">
-                    Already registered?{' '}
-                    <Link href="/login" className="cp-link font-semibold">
-                        Log in
-                    </Link>
-                </p>
+                    <p className="text-center text-sm cp-text-muted pt-1 border-t" style={{ borderColor: 'var(--cp-border)' }}>
+                        Already registered?{' '}
+                        <Link href="/login" className="cp-link font-medium">
+                            Log in
+                        </Link>
+                    </p>
+                </div>
             </div>
         </PublicLayout>
     );

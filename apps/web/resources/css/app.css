@@ -14,11 +14,24 @@
         color: var(--cp-text-primary);
     }
 
+    :root {
+        --cp-font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --cp-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --cp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
     body.cp-body {
         min-height: 100vh;
         background-color: var(--cp-surface);
         color: var(--cp-text-primary);
-        font-family: var(--cp-font-family, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+        font-family: var(--cp-font-family, var(--cp-font-sans));
+        font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    h1, h2, h3, h4 {
+        letter-spacing: -0.02em;
     }
 
     :focus-visible {
@@ -35,7 +48,16 @@
 .cp-card {
     background-color: var(--cp-surface-elevated);
     color: var(--cp-text-primary);
-    border: 1px solid var(--cp-border);
+    border: 1px solid color-mix(in srgb, var(--cp-text-primary) 9%, var(--cp-border));
+    border-radius: var(--cp-radius, 14px);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--cp-text-primary) 4%, transparent);
+    transition: border-color 180ms var(--cp-ease), box-shadow 180ms var(--cp-ease);
+}
+
+.cp-card-subtle {
+    background-color: color-mix(in srgb, var(--cp-text-primary) 2.5%, var(--cp-surface));
+    color: var(--cp-text-primary);
+    border: 1px solid color-mix(in srgb, var(--cp-text-primary) 8%, var(--cp-border));
     border-radius: var(--cp-radius, 14px);
 }
 
@@ -110,10 +132,82 @@
     border-color: var(--cp-focus);
 }
 
+.cp-nav-row {
+    color: var(--cp-text-muted);
+    transition: background-color 140ms var(--cp-ease), color 140ms var(--cp-ease);
+}
+
+.cp-nav-row:hover {
+    background-color: color-mix(in srgb, var(--cp-text-primary) 4.5%, transparent);
+    color: var(--cp-text-primary);
+}
+
 .cp-nav-active {
-    background-color: var(--cp-primary-subtle);
-    color: var(--cp-link);
-    font-weight: 600;
+    position: relative;
+    background-color: color-mix(in srgb, var(--cp-primary) 8%, var(--cp-surface-elevated));
+    color: var(--cp-text-primary);
+    font-weight: 500;
+}
+
+.cp-nav-active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 2.5px;
+    border-radius: 999px;
+    background-color: var(--cp-primary);
+}
+
+.cp-mono {
+    font-family: var(--cp-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.cp-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+.cp-btn-primary,
+.cp-btn-secondary,
+.cp-btn-destructive {
+    transition: background-color 140ms var(--cp-ease), border-color 140ms var(--cp-ease), color 140ms var(--cp-ease), transform 120ms var(--cp-ease);
+}
+
+.cp-btn-primary:active:not(:disabled),
+.cp-btn-secondary:active:not(:disabled),
+.cp-btn-destructive:active:not(:disabled) {
+    transform: scale(0.985);
+}
+
+.cp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.cp-table thead th {
+    padding: 0.625rem 0.75rem;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--cp-text-muted);
+    border-bottom: 1px solid var(--cp-border);
+}
+
+.cp-table tbody td {
+    padding: 0.75rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--cp-border) 70%, transparent);
+    vertical-align: middle;
+}
+
+.cp-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.cp-table tbody tr:hover td {
+    background-color: color-mix(in srgb, var(--cp-text-primary) 2%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

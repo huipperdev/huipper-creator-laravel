@@ -61,7 +61,7 @@ export default function Feed({
                                     className="flex flex-col items-center gap-1.5 shrink-0"
                                 >
                                     <span
-                                        className="flex h-14 w-14 items-center justify-center rounded-full border-2 text-base font-bold"
+                                        className="flex h-12 w-12 items-center justify-center rounded-full border-[1.5px] text-sm font-medium"
                                         style={{
                                             borderColor: 'var(--cp-primary)',
                                             backgroundColor: 'var(--cp-primary-subtle)',
@@ -70,7 +70,7 @@ export default function Feed({
                                     >
                                         {group.creator.display_name.slice(0, 1).toUpperCase()}
                                     </span>
-                                    <span className="max-w-[72px] truncate text-xs font-medium">
+                                    <span className="cp-mono max-w-[72px] truncate text-[11px]">
                                         @{group.creator.username}
                                     </span>
                                 </button>
@@ -87,11 +87,11 @@ export default function Feed({
                         <div className="cp-card w-full max-w-lg p-5 space-y-4">
                             <div className="flex items-center justify-between">
                                 <div>
-                                    <p className="text-sm font-bold">@{activeStoryGroup.creator.username}</p>
+                                    <p className="cp-mono text-sm font-medium">@{activeStoryGroup.creator.username}</p>
                                     <p className="text-xs cp-text-muted">
                                         Story {activeStoryIdx + 1} of {activeStoryGroup.items.length}
                                         {activeStoryGroup.items[activeStoryIdx].expires_at_utc
-                                            ? ` • Expires ${new Date(activeStoryGroup.items[activeStoryIdx].expires_at_utc!).toLocaleTimeString()}`
+                                            ? ` · Expires ${new Date(activeStoryGroup.items[activeStoryIdx].expires_at_utc!).toLocaleTimeString()}`
                                             : ''}
                                     </p>
                                 </div>
@@ -99,9 +99,9 @@ export default function Feed({
                                     type="button"
                                     aria-label="Close story viewer"
                                     onClick={() => setActiveStoryGroup(null)}
-                                    className="cp-btn-secondary h-9 w-9 inline-flex items-center justify-center rounded-full"
+                                    className="cp-btn-secondary h-8 w-8 inline-flex items-center justify-center rounded-[8px]"
                                 >
-                                    <X className="h-4 w-4" />
+                                    <X className="h-4 w-4" strokeWidth={1.5} />
                                 </button>
                             </div>
 

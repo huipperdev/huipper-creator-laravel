@@ -444,20 +444,20 @@ export default function Branding({
                 )}
 
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead className="border-b text-xs uppercase cp-text-muted">
+                    <table className="cp-table">
+                        <thead>
                             <tr>
-                                <th className="px-3 py-2">Version</th>
-                                <th className="px-3 py-2">Status</th>
-                                <th className="px-3 py-2">Identity & Primary Hex</th>
-                                <th className="px-3 py-2">Note</th>
-                                <th className="px-3 py-2 text-right">Action</th>
+                                <th>Version</th>
+                                <th>Status</th>
+                                <th>Identity & Primary Hex</th>
+                                <th>Note</th>
+                                <th className="text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y">
+                        <tbody>
                             {history.map((item) => (
                                 <tr key={item.public_id}>
-                                    <td className="px-3 py-2.5 font-mono font-semibold">v{item.version}</td>
+                                    <td className="cp-mono font-medium">v{item.version}</td>
                                     <td className="px-3 py-2.5">
                                         <StatusChip
                                             label={item.status}

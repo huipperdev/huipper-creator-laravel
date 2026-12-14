@@ -79,36 +79,36 @@ export default function Earnings({
                 <section className="cp-card p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h2 className="text-lg font-bold">Ledger Receivables ({summary.currency})</h2>
+                            <h2 className="text-base font-medium">Ledger Receivables ({summary.currency})</h2>
                             <p className="text-xs cp-text-muted">
                                 Creator balances are settled receivables (not a consumer wallet). Pending earnings move to Available after the settlement hold.
                             </p>
                         </div>
                         <a
                             href="/studio/earnings/statement.csv"
-                            className="cp-btn-secondary inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 text-xs font-semibold"
+                            className="cp-btn-secondary inline-flex min-h-[36px] items-center gap-2 rounded-[8px] px-3.5 text-xs font-medium"
                         >
-                            <Download className="h-4 w-4" />
+                            <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                             <span>Download CSV Statement</span>
                         </a>
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-                        <div className="rounded-[12px] border p-4">
+                        <div className="cp-card-subtle p-4">
                             <p className="text-xs cp-text-muted">Available for Payout</p>
-                            <p className="text-xl font-bold mt-1">{summary.available_balance.formatted}</p>
+                            <p className="cp-mono text-xl font-medium mt-1">{summary.available_balance.formatted}</p>
                         </div>
-                        <div className="rounded-[12px] border p-4">
+                        <div className="cp-card-subtle p-4">
                             <p className="text-xs cp-text-muted">Pending Settlement</p>
-                            <p className="text-xl font-bold mt-1">{summary.pending_earnings.formatted}</p>
+                            <p className="cp-mono text-xl font-medium mt-1">{summary.pending_earnings.formatted}</p>
                         </div>
-                        <div className="rounded-[12px] border p-4">
+                        <div className="cp-card-subtle p-4">
                             <p className="text-xs cp-text-muted">Gross Sales</p>
-                            <p className="text-xl font-bold mt-1">{summary.gross_sales.formatted}</p>
+                            <p className="cp-mono text-xl font-medium mt-1">{summary.gross_sales.formatted}</p>
                         </div>
-                        <div className="rounded-[12px] border p-4">
+                        <div className="cp-card-subtle p-4">
                             <p className="text-xs cp-text-muted">Total Paid Out</p>
-                            <p className="text-xl font-bold mt-1">{summary.paid_out_total.formatted}</p>
+                            <p className="cp-mono text-xl font-medium mt-1">{summary.paid_out_total.formatted}</p>
                         </div>
                     </div>
                 </section>

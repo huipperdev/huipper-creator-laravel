@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useForm } from '@inertiajs/react';
 import { PublicLayout } from '@/layouts/PublicLayout';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 
@@ -20,13 +21,15 @@ export default function Login({ intended }: { intended?: string | null }) {
 
     return (
         <PublicLayout title="Log in">
-            <div className="mx-auto max-w-md cp-card p-6 sm:p-8 space-y-6">
-                <div>
-                    <h1 className="text-2xl font-bold">Log in</h1>
-                    <p className="text-sm cp-text-muted mt-1">
-                        Access your subscriptions, purchased library, messages, or studio.
-                    </p>
-                </div>
+            <div className="mx-auto max-w-[420px] py-4 sm:py-8">
+                <div className="cp-card p-6 sm:p-8 space-y-6">
+                    <div className="space-y-2">
+                        <BrandMark size={24} />
+                        <h1 className="text-2xl font-medium tracking-tight pt-1">Welcome back</h1>
+                        <p className="text-sm cp-text-muted leading-relaxed">
+                            Access your subscriptions, purchased releases, messages, or studio.
+                        </p>
+                    </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                     <FormField id="email" label="Email address" required error={errors.email}>
@@ -82,15 +85,16 @@ export default function Login({ intended }: { intended?: string | null }) {
                     </Button>
                 </form>
 
-                <p className="text-center text-sm cp-text-muted">
+                <p className="text-center text-sm cp-text-muted pt-1 border-t" style={{ borderColor: 'var(--cp-border)' }}>
                     New here?{' '}
                     <Link
                         href={intended ? `/register?redirect=${encodeURIComponent(intended)}` : '/register'}
-                        className="cp-link font-semibold"
+                        className="cp-link font-medium"
                     >
                         Create an account
                     </Link>
                 </p>
+                </div>
             </div>
         </PublicLayout>
     );

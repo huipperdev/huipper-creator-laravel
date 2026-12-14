@@ -72,14 +72,14 @@ export function StatusChip({ label, tone = 'neutral' }: { label: string; tone?: 
 
     return (
         <span
-            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
+            className="inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-xs font-medium cp-tabular"
             style={{
                 borderColor: 'var(--cp-border)',
                 backgroundColor: tone === 'primary' ? 'var(--cp-primary-subtle)' : 'var(--cp-surface)',
                 color: colorVar,
             }}
         >
-            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Icon className="h-3 w-3 shrink-0 opacity-85" aria-hidden="true" />
             <span>{label}</span>
         </span>
     );

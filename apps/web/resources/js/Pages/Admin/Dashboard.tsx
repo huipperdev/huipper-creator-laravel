@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
-import { Activity, AlertTriangle, Palette, ShieldCheck, Smartphone, Users } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowUpRight, Palette, ShieldCheck, Smartphone, Users } from 'lucide-react';
 import { AdminLayout } from '@/layouts/AdminLayout';
 
 interface DashboardMetrics {
@@ -17,42 +17,35 @@ interface DashboardMetrics {
 }
 
 export default function Dashboard({ metrics }: { metrics: DashboardMetrics }) {
-    const cards = [
-        {
-            label: 'Registered Users (Non-Staff)',
-            value: `${metrics.active_users} active / ${metrics.total_users} total`,
-            href: '/admin/users',
-            icon: Users,
-        },
-        {
-            label: 'Creators (Approved / Pending)',
-            value: `${metrics.approved_creators} approved / ${metrics.pending_creators} pending`,
-            href: '/admin/users',
-            icon: ShieldCheck,
-        },
+    const secondaryCards = [
         {
             label: 'Active Brand Configuration',
-            value: `Version v${metrics.brand_version}`,
+            value: `v${metrics.brand_version}`,
+            meta: 'Live runtime tokens',
             href: '/admin/branding',
             icon: Palette,
         },
         {
-            label: 'Mobile App Connection Profiles',
-            value: `${metrics.active_mobile_profiles} active`,
+            label: 'Mobile Connection Profiles',
+            value: `${metrics.active_mobile_profiles}`,
+            meta: 'Active mobile builds',
             href: '/admin/mobile-app',
             icon: Smartphone,
         },
         {
             label: 'Outbox Queue Pending',
-            value: `${metrics.pending_outbox_events} events`,
+            value: `${metrics.pending_outbox_events}`,
+            meta: 'Events awaiting dispatch',
             href: '/admin/audit-logs',
             icon: Activity,
         },
         {
             label: 'Failed Background Jobs',
-            value: `${metrics.failed_jobs} failed`,
+            value: `${metrics.failed_jobs}`,
+            meta: metrics.failed_jobs > 0 ? 'Requires attention' : 'Healthy queue',
             href: '/admin/audit-logs',
             icon: AlertTriangle,
+            alert: metrics.failed_jobs > 0,
         },
     ];
 
@@ -60,25 +53,81 @@ export default function Dashboard({ metrics }: { metrics: DashboardMetrics }) {
         <AdminLayout title="Operational Dashboard">
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs cp-text-muted">
-                    <span>Reporting currency baseline: {metrics.currency} (never mixes currencies silently)</span>
-                    <span>Last refreshed (UTC): {metrics.freshness_utc}</span>
+                    <span className="cp-mono">Baseline currency: {metrics.currency}</span>
+                    <span className="cp-mono">UTC refreshed: {metrics.freshness_utc}</span>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {cards.map((card) => {
+                <div className="grid gap-4 lg:grid-cols-12">
+                    <Link
+                        href="/admin/users"
+                        className="cp-card p-5 lg:col-span-6 flex flex-col justify-between gap-5 hover:opacity-95"
+                    >
+                        <div className="flex items-center justify-between">
+                            <span className="inline-flex items-center gap-2 text-xs font-medium cp-text-muted">
+                                <Users className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                <span>Registered Users (Non-Staff)</span>
+                            </span>
+                            <ArrowUpRight className="h-4 w-4 cp-text-muted" strokeWidth={1.5} />
+                        </div>
+                        <div className="flex items-baseline gap-3">
+                            <p className="cp-mono text-3xl font-medium tracking-tight">{metrics.active_users}</p>
+                            <span className="cp-mono text-xs cp-text-muted">active / {metrics.total_users} total</span>
+                        </div>
+                        <div className="border-t pt-3 flex items-center justify-between text-xs cp-text-muted" style={{ borderColor: 'var(--cp-border)' }}>
+                            <span>Fan & supporter accounts</span>
+                            <span className="cp-link font-medium">Manage users</span>
+                        </div>
+                    </Link>
+
+                    <Link
+                        href="/admin/creators"
+                        className="cp-card p-5 lg:col-span-6 flex flex-col justify-between gap-5 hover:opacity-95"
+                    >
+                        <div className="flex items-center justify-between">
+                            <span className="inline-flex items-center gap-2 text-xs font-medium cp-text-muted">
+                                <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                <span>Creator Directory & Applications</span>
+                            </span>
+                            <ArrowUpRight className="h-4 w-4 cp-text-muted" strokeWidth={1.5} />
+                        </div>
+                        <div className="flex items-baseline gap-4">
+                            <p className="cp-mono text-3xl font-medium tracking-tight">{metrics.approved_creators}</p>
+                            <span className="cp-mono text-xs cp-text-muted">
+                                approved ·{' '}
+                                <span style={{ color: metrics.pending_creators > 0 ? 'var(--cp-warning)' : undefined }}>
+                                    {metrics.pending_creators} pending review
+                                </span>
+                            </span>
+                        </div>
+                        <div className="border-t pt-3 flex items-center justify-between text-xs cp-text-muted" style={{ borderColor: 'var(--cp-border)' }}>
+                            <span>KYC & compliance verification queue</span>
+                            <span className="cp-link font-medium">Review pipeline</span>
+                        </div>
+                    </Link>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {secondaryCards.map((card) => {
                         const Icon = card.icon;
                         return (
                             <Link
                                 key={card.label}
                                 href={card.href}
-                                className="cp-card p-5 flex flex-col justify-between gap-4 hover:opacity-90"
+                                className="cp-card p-4 flex flex-col justify-between gap-3 hover:opacity-95"
                             >
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-medium cp-text-muted">{card.label}</span>
-                                    <Icon className="h-4 w-4" style={{ color: 'var(--cp-link)' }} />
+                                <div className="flex items-center justify-between gap-2">
+                                    <Icon
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        style={{ color: card.alert ? 'var(--cp-error)' : 'var(--cp-text-muted)' }}
+                                        strokeWidth={1.5}
+                                    />
+                                    <ArrowUpRight className="h-3.5 w-3.5 cp-text-muted shrink-0" strokeWidth={1.5} />
                                 </div>
-                                <p className="text-xl font-bold">{card.value}</p>
-                                <span className="text-xs cp-link font-medium">Drill down →</span>
+                                <div className="space-y-0.5">
+                                    <p className="cp-mono text-xl font-medium tracking-tight">{card.value}</p>
+                                    <p className="text-xs font-medium">{card.label}</p>
+                                    <p className="text-[11px] cp-text-muted">{card.meta}</p>
+                                </div>
                             </Link>
                         );
                     })}

@@ -26,27 +26,27 @@ export default function Posts({ posts }: { posts: AdminPostRow[] }) {
     return (
         <AdminLayout title="Content / Posts Governance">
             <div className="cp-card overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                    <thead className="border-b text-xs uppercase cp-text-muted">
+                <table className="cp-table">
+                    <thead>
                         <tr>
-                            <th className="px-4 py-3">Post & Creator</th>
-                            <th className="px-4 py-3">Mode</th>
-                            <th className="px-4 py-3">State</th>
-                            <th className="px-4 py-3 text-right">Moderation Actions</th>
+                            <th>Post & Creator</th>
+                            <th>Mode</th>
+                            <th>State</th>
+                            <th className="text-right">Moderation Actions</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y">
+                    <tbody>
                         {posts.map((p) => (
                             <tr key={p.public_id}>
-                                <td className="px-4 py-3">
-                                    <p className="font-semibold">
-                                        @{p.creator_username} • v{p.version}
+                                <td>
+                                    <p className="font-medium">
+                                        @{p.creator_username} · <span className="cp-mono text-xs">v{p.version}</span>
                                     </p>
                                     <p className="text-xs cp-text-muted truncate max-w-md">
                                         {p.teaser_text ?? p.public_id}
                                     </p>
                                 </td>
-                                <td className="px-4 py-3 font-mono text-xs">{p.access_mode}</td>
+                                <td className="cp-mono text-xs">{p.access_mode}</td>
                                 <td className="px-4 py-3">
                                     <StatusChip
                                         label={p.state}

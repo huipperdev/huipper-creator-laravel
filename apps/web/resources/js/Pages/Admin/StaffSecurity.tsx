@@ -50,22 +50,22 @@ export default function StaffSecurity({
                 </div>
 
                 <div className="cp-card overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead className="border-b text-xs uppercase cp-text-muted">
+                    <table className="cp-table">
+                        <thead>
                             <tr>
-                                <th className="px-4 py-3">Staff Member</th>
-                                <th className="px-4 py-3">MFA</th>
-                                <th className="px-4 py-3">Capabilities</th>
-                                <th className="px-4 py-3 text-right">Manage</th>
+                                <th>Staff Member</th>
+                                <th>MFA</th>
+                                <th>Capabilities</th>
+                                <th className="text-right">Manage</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y">
+                        <tbody>
                             {staffMembers.map((staff) => (
                                 <tr key={staff.public_id}>
-                                    <td className="px-4 py-3">
-                                        <p className="font-semibold">{staff.display_name}</p>
-                                        <p className="text-xs cp-text-muted">
-                                            @{staff.username} • {staff.email}
+                                    <td>
+                                        <p className="font-medium">{staff.display_name}</p>
+                                        <p className="cp-mono text-xs cp-text-muted">
+                                            @{staff.username} · {staff.email}
                                         </p>
                                     </td>
                                     <td className="px-4 py-3">

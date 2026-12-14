@@ -43,16 +43,21 @@ export default function Discover({
     return (
         <PublicLayout title="Discover Creators" description="Browse approved mainstream creators and free previews.">
             <div className="space-y-6">
-                <div>
-                    <h1 className="text-2xl font-bold">Discover Creators</h1>
-                    <p className="text-sm cp-text-muted">
-                        Deterministic directory of approved creator profiles. Following is always free and separate from subscribing.
-                    </p>
+                <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--cp-border)' }}>
+                    <div className="space-y-1">
+                        <h1 className="text-2xl font-medium tracking-tight">Discover Creators</h1>
+                        <p className="text-sm cp-text-muted">
+                            Approved creator profiles. Following is always free and separate from subscribing.
+                        </p>
+                    </div>
+                    <span className="cp-mono text-xs cp-text-muted">
+                        {creators.length} {creators.length === 1 ? 'creator' : 'creators'}
+                    </span>
                 </div>
 
                 <form onSubmit={applySearch} className="cp-card p-4 grid gap-3 sm:grid-cols-4 items-center">
                     <div className="relative sm:col-span-2">
-                        <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 cp-text-muted" />
+                        <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 cp-text-muted" strokeWidth={1.5} />
                         <input
                             type="search"
                             value={q}
@@ -87,10 +92,10 @@ export default function Discover({
                             <option value="subscription">Subscription</option>
                         </select>
                         <Button type="submit" variant="secondary">
-                            Go
+                            Filter
                         </Button>
                     </div>
-                    <label className="sm:col-span-4 inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+                    <label className="sm:col-span-4 inline-flex items-center gap-2 text-xs font-medium cursor-pointer w-fit">
                         <input
                             type="checkbox"
                             checked={currentlyLive}
@@ -103,8 +108,8 @@ export default function Discover({
 
                 {creators.length === 0 ? (
                     <div className="cp-card p-10 text-center space-y-2">
-                        <Users className="mx-auto h-8 w-8 cp-text-muted" />
-                        <p className="font-semibold">No matching creators found</p>
+                        <Users className="mx-auto h-7 w-7 cp-text-muted" strokeWidth={1.5} />
+                        <p className="font-medium">No matching creators found</p>
                         <p className="text-sm cp-text-muted">
                             Try clearing your search filter or check back as new creators are approved.
                         </p>
@@ -112,43 +117,50 @@ export default function Discover({
                 ) : (
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {creators.map((creator) => (
-                            <article key={creator.public_id} className="cp-card p-6 flex flex-col justify-between gap-4">
+                            <article key={creator.public_id} className="cp-card p-5 flex flex-col justify-between gap-4">
                                 <div className="space-y-3">
-                                    <div className="flex items-center gap-3">
-                                        <div
-                                            className="flex h-12 w-12 items-center justify-center rounded-full text-base font-bold"
-                                            style={{
-                                                backgroundColor: 'var(--cp-primary-subtle)',
-                                                color: 'var(--cp-link)',
-                                            }}
-                                        >
-                                            {creator.display_name.slice(0, 1).toUpperCase()}
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div
+                                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium"
+                                                style={{
+                                                    backgroundColor: 'var(--cp-primary-subtle)',
+                                                    color: 'var(--cp-link)',
+                                                }}
+                                            >
+                                                {creator.display_name.slice(0, 1).toUpperCase()}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <h2 className="text-sm font-medium inline-flex items-center gap-1.5 truncate">
+                                                    <span className="truncate">{creator.display_name}</span>
+                                                    {creator.is_verified_badge && (
+                                                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--cp-link)' }} strokeWidth={1.5} />
+                                                    )}
+                                                </h2>
+                                                <p className="cp-mono text-xs cp-text-muted truncate">@{creator.username}</p>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <h2 className="font-semibold inline-flex items-center gap-1.5">
-                                                <span>{creator.display_name}</span>
-                                                {creator.is_verified_badge && (
-                                                    <CheckCircle2 className="h-4 w-4" style={{ color: 'var(--cp-link)' }} />
-                                                )}
-                                            </h2>
-                                            <p className="text-xs cp-text-muted">@{creator.username}</p>
-                                        </div>
+                                        {typeof creator.followers_count === 'number' && (
+                                            <span className="cp-mono text-[11px] cp-text-muted shrink-0">
+                                                {creator.followers_count} followers
+                                            </span>
+                                        )}
                                     </div>
                                     {creator.headline && (
-                                        <p className="text-xs cp-text-muted line-clamp-2">{creator.headline}</p>
+                                        <p className="text-xs cp-text-muted line-clamp-2 leading-relaxed">{creator.headline}</p>
                                     )}
                                 </div>
-                                <div className="flex items-center justify-between border-t pt-4">
+                                <div className="flex items-center justify-between border-t pt-3.5" style={{ borderColor: 'var(--cp-border)' }}>
                                     <div className="flex items-center gap-1.5">
                                         <StatusChip
                                             label={creator.profile_mode === 'subscription' ? 'Subscription' : 'Free Profile'}
                                             tone="primary"
                                         />
-                                        {creator.is_currently_live && <StatusChip label="LIVE" tone="error" />}
+                                        {creator.is_currently_live && <StatusChip label="Live" tone="error" />}
                                     </div>
                                     <Link
                                         href={`/c/${creator.username}`}
-                                        className="cp-btn-primary inline-flex min-h-[38px] items-center rounded-[10px] px-3.5 text-xs font-semibold"
+                                        className="cp-btn-primary inline-flex min-h-[34px] items-center rounded-[8px] px-3 text-xs font-medium"
                                     >
                                         View Profile
                                     </Link>
