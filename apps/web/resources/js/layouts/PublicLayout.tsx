@@ -23,31 +23,37 @@ function PublicShell({
     const metaDesc = description ?? branding.meta_description;
 
     return (
-        <div className="min-h-dvh flex flex-col cp-surface">
+        <div className="min-h-dvh flex flex-col cp-ambient-stage">
             <Head title={pageTitle}>
                 <meta name="description" content={metaDesc} />
                 {!seo.noindex && <link rel="canonical" href={seo.canonicalUrl} />}
             </Head>
 
             <header
-                className="sticky top-0 z-30 border-b cp-glass"
+                className="sticky top-0 z-40 border-b cp-header-glass"
                 style={{ borderColor: 'var(--cp-border)' }}
             >
                 <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
                     <div className="flex items-center gap-8">
-                        <Link href="/" className="flex items-center gap-2.5 text-base font-medium tracking-tight">
+                        <Link href="/" className="flex items-center gap-2.5 text-lg cp-display">
                             <BrandMark size={24} />
                             <span>{branding.app_name}</span>
                         </Link>
                         <nav aria-label="Public navigation" className="hidden items-center gap-6 sm:flex">
-                            <Link
-                                href="/discover"
-                                className="text-sm font-medium cp-text-muted transition-colors hover:opacity-100"
-                                style={{ color: 'var(--cp-text-primary)' }}
-                            >
+                            <Link href="/discover" className="text-sm font-medium transition-opacity hover:opacity-75">
                                 Discover
                             </Link>
-                            <Link href="/support" className="text-sm cp-text-muted transition-colors hover:opacity-80">
+                            <Link
+                                href="/discover?currently_live=1"
+                                className="inline-flex items-center gap-1.5 text-sm cp-text-muted transition-opacity hover:opacity-80"
+                            >
+                                <span
+                                    className="h-1.5 w-1.5 rounded-full"
+                                    style={{ backgroundColor: 'var(--cp-error)' }}
+                                />
+                                <span>Live</span>
+                            </Link>
+                            <Link href="/support" className="text-sm cp-text-muted transition-opacity hover:opacity-80">
                                 Help
                             </Link>
                         </nav>
@@ -82,7 +88,7 @@ function PublicShell({
                                     href="/feed"
                                     className="cp-btn-primary inline-flex h-9 items-center rounded-[10px] px-4 text-sm font-medium"
                                 >
-                                    Open workspace
+                                    Open feed
                                 </Link>
                             </div>
                         ) : (
@@ -127,6 +133,9 @@ function PublicShell({
                             <Link href="/discover" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-sm font-medium">
                                 Discover
                             </Link>
+                            <Link href="/discover?currently_live=1" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-sm cp-text-muted">
+                                Live
+                            </Link>
                             <Link href="/support" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-sm cp-text-muted">
                                 Help
                             </Link>
@@ -138,7 +147,7 @@ function PublicShell({
                                     onClick={() => setMobileMenuOpen(false)}
                                     className="cp-btn-primary inline-flex h-10 flex-1 items-center justify-center rounded-[10px] text-sm font-medium"
                                 >
-                                    Open workspace
+                                    Open feed
                                 </Link>
                             ) : (
                                 <>
@@ -183,7 +192,7 @@ function PublicShell({
 
             <footer
                 className="border-t py-8 text-sm"
-                style={{ backgroundColor: 'var(--cp-surface-elevated)', borderColor: 'var(--cp-border)' }}
+                style={{ backgroundColor: 'var(--cp-surface)', borderColor: 'var(--cp-border)' }}
             >
                 <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6">
                     <p className="cp-text-muted text-xs">{branding.footer_text}</p>

@@ -3,7 +3,7 @@ import { Link, router } from '@inertiajs/react';
 import { CheckCircle2, Search, Users } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { Button } from '@/components/ui/Button';
-import { resolveCreatorCover } from '@/lib/creatorVisuals';
+import { resolveCreatorAvatar, resolveCreatorCover } from '@/lib/creatorVisuals';
 
 interface CreatorCardItem {
     public_id: string;
@@ -57,13 +57,13 @@ export default function Discover({
     };
 
     return (
-        <PublicLayout title="Discover Creators" description="Browse verified creators and public previews.">
+        <PublicLayout title="Discover creators" description="Browse verified creators and studio profiles.">
             <div className="space-y-8 cp-enter">
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div className="space-y-1">
-                        <h1 className="cp-display text-4xl sm:text-5xl">Discover creators</h1>
+                        <h1 className="cp-display text-3xl sm:text-4xl">Discover creators</h1>
                         <p className="text-sm cp-text-muted">
-                            Follow public updates or subscribe weekly and monthly for private releases and live rooms
+                            Follow free updates or subscribe weekly and monthly for member releases
                         </p>
                     </div>
                     <span className="cp-mono text-xs cp-text-muted">
@@ -71,7 +71,6 @@ export default function Discover({
                     </span>
                 </div>
 
-                {/* Quick category & live strip */}
                 {categories.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -80,8 +79,8 @@ export default function Discover({
                                 setCategory('');
                                 runFilter({ category: '' });
                             }}
-                            className={`rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors ${
-                                category === '' ? 'cp-btn-primary border-transparent' : 'cp-btn-secondary'
+                            className={`rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors ${
+                                category === '' ? 'cp-btn-primary' : 'cp-btn-secondary'
                             }`}
                         >
                             All
@@ -94,8 +93,8 @@ export default function Discover({
                                     setCategory(c.slug);
                                     runFilter({ category: c.slug });
                                 }}
-                                className={`rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors ${
-                                    category === c.slug ? 'cp-btn-primary border-transparent' : 'cp-btn-secondary'
+                                className={`rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors ${
+                                    category === c.slug ? 'cp-btn-primary' : 'cp-btn-secondary'
                                 }`}
                             >
                                 {c.name}
@@ -108,8 +107,8 @@ export default function Discover({
                                 setCurrentlyLive(toggled);
                                 runFilter({ currentlyLive: toggled });
                             }}
-                            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors ${
-                                currentlyLive ? 'cp-btn-primary border-transparent' : 'cp-btn-secondary'
+                            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors ${
+                                currentlyLive ? 'cp-btn-primary' : 'cp-btn-secondary'
                             }`}
                         >
                             <span
@@ -121,7 +120,7 @@ export default function Discover({
                     </div>
                 )}
 
-                <form onSubmit={applySearch} className="cp-card p-4 grid gap-3 sm:grid-cols-12 items-center">
+                <form onSubmit={applySearch} className="cp-card p-3 grid gap-3 sm:grid-cols-12 items-center">
                     <div className="relative sm:col-span-6">
                         <Search
                             className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 cp-text-muted"
@@ -144,12 +143,12 @@ export default function Discover({
                             onChange={(e) => setProfileMode(e.target.value)}
                             className="cp-input text-sm"
                         >
-                            <option value="">All access modes</option>
+                            <option value="">All modes</option>
                             <option value="free">Free profile</option>
-                            <option value="subscription">Members only</option>
+                            <option value="subscription">Members</option>
                         </select>
                     </div>
-                    <div className="sm:col-span-3 flex gap-2">
+                    <div className="sm:col-span-3">
                         <Button type="submit" variant="primary" fullWidth className="min-h-[44px]">
                             Search
                         </Button>
@@ -161,98 +160,71 @@ export default function Discover({
                         <Users className="mx-auto h-6 w-6 cp-text-muted" strokeWidth={1.5} />
                         <p className="text-sm font-medium">No matching creators found</p>
                         <p className="text-sm cp-text-muted">
-                            Clear a filter or try another handle to view more creator studios.
+                            Clear a filter or try another handle.
                         </p>
                     </div>
                 ) : (
-                    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid gap-5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
                         {creators.map((creator) => {
+                            const portraitSrc = resolveCreatorAvatar(
+                                creator.username,
+                                creator.avatar_url,
+                                creator.cover_url
+                            );
                             const coverSrc = resolveCreatorCover(creator.username, creator.cover_url);
-                            const avatarSrc = creator.avatar_url || coverSrc;
                             return (
-                                <article
+                                <Link
                                     key={creator.public_id}
-                                    className="cp-card cp-card-interactive overflow-hidden flex flex-col justify-between"
+                                    href={`/c/${creator.username}`}
+                                    className="cp-portrait-card group block aspect-[3/4]"
                                 >
-                                    <div>
-                                        <div className="relative h-36 w-full overflow-hidden">
-                                            <img
-                                                src={coverSrc}
-                                                alt={`${creator.display_name} cover`}
-                                                loading="lazy"
-                                                className="h-full w-full object-cover"
-                                            />
-                                            <div className="cp-media-scrim absolute inset-0" />
-                                            <div className="absolute top-3 right-3 flex items-center gap-1.5">
-                                                {creator.is_currently_live && (
-                                                    <span className="cp-glass inline-flex items-center gap-1.5 rounded-[6px] px-2 py-0.5 text-xs font-medium">
-                                                        <span
-                                                            className="h-1.5 w-1.5 rounded-full"
-                                                            style={{ backgroundColor: 'var(--cp-error)' }}
-                                                        />
-                                                        Live
-                                                    </span>
-                                                )}
-                                                {creator.category && (
-                                                    <span className="cp-glass rounded-[6px] px-2 py-0.5 text-xs">
-                                                        {creator.category.name}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
+                                    <img
+                                        src={portraitSrc || coverSrc}
+                                        alt={creator.display_name}
+                                        loading="lazy"
+                                        className="cp-portrait-img h-full w-full object-cover object-top"
+                                    />
+                                    <div className="cp-portrait-scrim absolute inset-0" />
 
-                                        <div className="px-5 pb-4">
-                                            <div className="-mt-9 relative z-10 flex items-end justify-between gap-2">
-                                                <img
-                                                    src={avatarSrc}
-                                                    alt={creator.display_name}
-                                                    loading="lazy"
-                                                    className="h-16 w-16 rounded-full object-cover border-4"
-                                                    style={{ borderColor: 'var(--cp-surface-elevated)' }}
+                                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                                        {creator.category ? (
+                                            <span className="cp-glass rounded-[6px] px-2 py-0.5 text-[11px] font-medium">
+                                                {creator.category.name}
+                                            </span>
+                                        ) : (
+                                            <span />
+                                        )}
+                                        {creator.is_currently_live && (
+                                            <span className="cp-glass inline-flex items-center gap-1.5 rounded-[6px] px-2 py-0.5 text-[11px] font-medium">
+                                                <span
+                                                    className="h-1.5 w-1.5 rounded-full"
+                                                    style={{ backgroundColor: 'var(--cp-error)' }}
                                                 />
-                                                {typeof creator.followers_count === 'number' && (
-                                                    <span className="cp-mono text-xs cp-text-muted pb-1">
-                                                        {creator.followers_count} followers
-                                                    </span>
-                                                )}
-                                            </div>
+                                                <span>Live</span>
+                                            </span>
+                                        )}
+                                    </div>
 
-                                            <div className="mt-3 space-y-1">
-                                                <h2 className="text-base font-medium inline-flex items-center gap-1.5 truncate max-w-full">
-                                                    <span className="truncate">{creator.display_name}</span>
-                                                    {creator.is_verified_badge && (
-                                                        <CheckCircle2
-                                                            className="h-4 w-4 shrink-0"
-                                                            strokeWidth={1.5}
-                                                            style={{ color: 'var(--cp-link)' }}
-                                                        />
-                                                    )}
-                                                </h2>
-                                                <p className="cp-mono text-xs cp-text-muted truncate">@{creator.username}</p>
-                                                {creator.headline && (
-                                                    <p className="text-xs cp-text-muted line-clamp-2 pt-1 leading-relaxed">
-                                                        {creator.headline}
-                                                    </p>
-                                                )}
-                                            </div>
+                                    <div className="absolute bottom-3 left-3 right-3 cp-glass rounded-[12px] p-3 space-y-1 text-white">
+                                        <h2 className="text-sm font-semibold inline-flex items-center gap-1.5 truncate max-w-full">
+                                            <span className="truncate">{creator.display_name}</span>
+                                            {creator.is_verified_badge && (
+                                                <CheckCircle2
+                                                    className="h-3.5 w-3.5 shrink-0"
+                                                    strokeWidth={1.5}
+                                                    style={{ color: 'var(--cp-link)' }}
+                                                />
+                                            )}
+                                        </h2>
+                                        <p className="cp-mono text-xs text-white/70 truncate">@{creator.username}</p>
+                                        <div className="flex items-center justify-between pt-1 text-[11px] cp-mono text-white/70">
+                                            <span>{creator.profile_mode === 'subscription' ? 'Members' : 'Free'}</span>
+                                            {typeof creator.followers_count === 'number' && (
+                                                <span>{creator.followers_count} followers</span>
+                                            )}
                                         </div>
                                     </div>
-
-                                    <div
-                                        className="flex items-center justify-between border-t px-5 py-3.5"
-                                        style={{ borderColor: 'var(--cp-border)' }}
-                                    >
-                                        <span className="cp-mono text-xs cp-text-muted">
-                                            {creator.profile_mode === 'subscription' ? 'Members' : 'Free'}
-                                        </span>
-                                        <Link
-                                            href={`/c/${creator.username}`}
-                                            className="cp-btn-primary inline-flex h-9 items-center rounded-[10px] px-4 text-xs font-medium"
-                                        >
-                                            View profile
-                                        </Link>
-                                    </div>
-                                </article>
+                                </Link>
                             );
                         })}
                     </div>

@@ -104,7 +104,7 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
     return (
         <BrandThemeProvider branding={branding} initialPreference={user?.theme_preference ?? 'system'}>
             <Head title={`${title} — ${branding.app_name}`} />
-            <div className="min-h-screen flex flex-col md:flex-row cp-surface">
+            <div className="min-h-screen flex flex-col md:flex-row cp-ambient-stage">
                 <aside
                     className="hidden md:flex md:w-64 md:flex-col md:justify-between border-r px-4 py-5"
                     style={{ backgroundColor: 'var(--cp-surface-elevated)', borderColor: 'var(--cp-border)' }}

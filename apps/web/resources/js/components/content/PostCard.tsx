@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, router } from '@inertiajs/react';
 import { Bookmark, CheckCircle2, Flag, Heart, Image as ImageIcon, Lock, MessageSquare, Video } from 'lucide-react';
 import { StatusChip } from '@/components/ui/FormField';
-import { resolveCreatorCover } from '@/lib/creatorVisuals';
+import { resolveCreatorAvatar, resolveCreatorCover } from '@/lib/creatorVisuals';
 
 export interface SerializedPost {
     public_id: string;
@@ -81,7 +81,7 @@ export function PostCard({
     };
 
     const coverBackdrop = resolveCreatorCover(post.creator.username, post.creator.cover_url);
-    const avatarSrc = post.creator.avatar_url || coverBackdrop;
+    const avatarSrc = resolveCreatorAvatar(post.creator.username, post.creator.avatar_url, post.creator.cover_url);
 
     return (
         <article className="cp-card overflow-hidden">

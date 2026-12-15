@@ -5,7 +5,7 @@ import { PublicLayout } from '@/layouts/PublicLayout';
 import { PostCard, type SerializedPost } from '@/components/content/PostCard';
 import { Button } from '@/components/ui/Button';
 import { StatusChip } from '@/components/ui/FormField';
-import { resolveCreatorCover } from '@/lib/creatorVisuals';
+import { resolveCreatorAvatar, resolveCreatorCover } from '@/lib/creatorVisuals';
 import type { SharedPageProps } from '@/types/platform';
 
 interface CreatorPlanItem {
@@ -91,7 +91,7 @@ export default function CreatorProfile({
     };
 
     const resolvedCover = resolveCreatorCover(creator.username, creator.cover_url);
-    const resolvedAvatar = creator.avatar_url || resolvedCover;
+    const resolvedAvatar = resolveCreatorAvatar(creator.username, creator.avatar_url, creator.cover_url);
 
     return (
         <PublicLayout
@@ -99,7 +99,7 @@ export default function CreatorProfile({
             description={creator.headline ?? creator.bio ?? `Follow @${creator.username}`}
         >
             <div className="mx-auto max-w-3xl space-y-6 cp-enter">
-                <section className="cp-card overflow-hidden rounded-[16px]">
+                <section className="cp-glass-panel overflow-hidden">
                     <div
                         className="relative h-52 sm:h-64 w-full overflow-hidden border-b"
                         style={{ borderColor: 'var(--cp-border)' }}

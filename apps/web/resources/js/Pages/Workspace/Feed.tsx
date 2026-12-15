@@ -4,7 +4,7 @@ import { CheckCircle2, Compass, PenTool, Search, X } from 'lucide-react';
 import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { PostCard, type SerializedPost } from '@/components/content/PostCard';
 import { Button } from '@/components/ui/Button';
-import { resolveCreatorCover } from '@/lib/creatorVisuals';
+import { resolveCreatorAvatar, resolveCreatorCover } from '@/lib/creatorVisuals';
 import type { SharedPageProps } from '@/types/platform';
 
 interface StoryGroup {
@@ -83,7 +83,7 @@ export default function Feed({
                                     >
                                         <span className="cp-story-ring transition-opacity group-hover:opacity-85">
                                             <img
-                                                src={resolveCreatorCover(group.creator.username)}
+                                                src={resolveCreatorAvatar(group.creator.username)}
                                                 alt={group.creator.display_name}
                                                 className="h-14 w-14 rounded-full object-cover border-2"
                                                 style={{ borderColor: 'var(--cp-surface-elevated)' }}
@@ -315,7 +315,7 @@ export default function Feed({
                             <div className="space-y-3">
                                 {suggestedCreators.map((creator) => {
                                     const cover = resolveCreatorCover(creator.username, creator.cover_url);
-                                    const avatar = creator.avatar_url || cover;
+                                    const avatar = resolveCreatorAvatar(creator.username, creator.avatar_url, creator.cover_url);
                                     return (
                                         <Link
                                             key={creator.public_id}

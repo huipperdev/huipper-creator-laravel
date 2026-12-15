@@ -25,26 +25,26 @@ export default function Login({ intended }: { intended?: string | null }) {
     return (
         <PublicLayout title="Log in">
             <div className="mx-auto max-w-4xl py-4 sm:py-8 cp-enter">
-                <div className="cp-card overflow-hidden rounded-[16px] grid lg:grid-cols-12">
+                <div className="cp-glass-panel overflow-hidden grid lg:grid-cols-12">
                     <div
                         className="relative hidden lg:flex lg:col-span-5 flex-col justify-between p-8 border-r overflow-hidden"
                         style={{ borderColor: 'var(--cp-border)' }}
                     >
                         <img
-                            src="/images/showcase/hero-studio.jpg"
+                            src="/images/showcase/avatar-chef.jpg"
                             alt=""
                             aria-hidden="true"
-                            className="absolute inset-0 h-full w-full object-cover opacity-40"
+                            className="absolute inset-0 h-full w-full object-cover object-top opacity-75"
                         />
-                        <div className="cp-media-scrim absolute inset-0" />
+                        <div className="cp-portrait-scrim absolute inset-0" />
                         <div className="relative z-10">
                             <BrandMark size={26} />
                         </div>
-                        <div className="relative z-10 space-y-2">
-                            <p className="cp-display text-3xl leading-tight">
-                                Your creator feeds, messages, and live rooms in one place
+                        <div className="relative z-10 space-y-2 text-white">
+                            <p className="text-2xl font-semibold leading-tight tracking-tight">
+                                Your feeds, direct messages, and live rooms in one place
                             </p>
-                            <p className="text-xs cp-text-muted leading-relaxed">
+                            <p className="text-xs text-white/75 leading-relaxed">
                                 Synced across web and mobile with per-device session controls.
                             </p>
                         </div>
