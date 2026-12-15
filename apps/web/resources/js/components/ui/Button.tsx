@@ -39,7 +39,7 @@ export function Button({
                 disabled={isDisabled}
                 aria-busy={loading}
                 title={isDisabled && disabledReason ? disabledReason : undefined}
-                className={`inline-flex min-h-[38px] items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium cp-tabular disabled:cursor-not-allowed disabled:opacity-55 ${variantClass} ${fullWidth ? 'w-full' : ''} ${className}`}
+                className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium cp-tabular disabled:cursor-not-allowed disabled:opacity-55 ${variantClass} ${fullWidth ? 'w-full' : ''} ${className}`}
                 {...rest}
             >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}

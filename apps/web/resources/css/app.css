@@ -16,6 +16,7 @@
 
     :root {
         --cp-font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --cp-font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
         --cp-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         --cp-ease: cubic-bezier(0.22, 1, 0.36, 1);
         --cp-density-card-pad: 1.25rem;
@@ -31,7 +32,7 @@
     }
 
     body.cp-body {
-        min-height: 100vh;
+        min-height: 100dvh;
         background-color: var(--cp-surface);
         color: var(--cp-text-primary);
         font-family: var(--cp-font-family, var(--cp-font-sans));
@@ -44,10 +45,24 @@
         letter-spacing: -0.02em;
     }
 
+    button:not(:disabled),
+    a[href],
+    [role="button"] {
+        cursor: pointer;
+    }
+
     :focus-visible {
         outline: 2px solid var(--cp-focus);
         outline-offset: 2px;
     }
+}
+
+@layer components {
+.cp-display {
+    font-family: var(--cp-font-display);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1.03;
 }
 
 .cp-surface {
@@ -60,8 +75,10 @@
     color: var(--cp-text-primary);
     border: 1px solid color-mix(in srgb, var(--cp-text-primary) 9%, var(--cp-border));
     border-radius: var(--cp-radius, 14px);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--cp-text-primary) 4%, transparent);
-    transition: border-color 180ms var(--cp-ease), box-shadow 180ms var(--cp-ease);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--cp-text-primary) 4%, transparent),
+        0 1px 2px color-mix(in srgb, var(--cp-text-primary) 4%, transparent);
+    transition: border-color 180ms var(--cp-ease), background-color 180ms var(--cp-ease);
 }
 
 .cp-card-subtle {
@@ -87,7 +104,8 @@
 .cp-btn-primary {
     background-color: var(--cp-primary);
     color: var(--cp-on-primary);
-    transition: background-color 160ms ease, opacity 160ms ease;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cp-on-primary) 16%, transparent);
+    transition: background-color 150ms var(--cp-ease), opacity 150ms var(--cp-ease), transform 120ms var(--cp-ease);
 }
 
 .cp-btn-primary:hover:not(:disabled) {
@@ -96,44 +114,59 @@
 
 .cp-btn-primary:active:not(:disabled) {
     background-color: var(--cp-primary-pressed);
+    transform: scale(0.98);
 }
 
 .cp-btn-secondary {
     background-color: var(--cp-surface-elevated);
     color: var(--cp-text-primary);
-    border: 1px solid var(--cp-border);
-    transition: background-color 160ms ease, border-color 160ms ease;
+    border: 1px solid color-mix(in srgb, var(--cp-text-primary) 12%, var(--cp-border));
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cp-text-primary) 4%, transparent);
+    transition: background-color 150ms var(--cp-ease), border-color 150ms var(--cp-ease), transform 120ms var(--cp-ease);
 }
 
 .cp-btn-secondary:hover:not(:disabled) {
-    background-color: var(--cp-primary-subtle);
+    background-color: color-mix(in srgb, var(--cp-text-primary) 5%, var(--cp-surface-elevated));
+    border-color: color-mix(in srgb, var(--cp-text-primary) 18%, var(--cp-border));
+}
+
+.cp-btn-secondary:active:not(:disabled) {
+    transform: scale(0.98);
 }
 
 .cp-btn-destructive {
     background-color: var(--cp-error);
     color: #FFFFFF;
-    transition: opacity 160ms ease;
+    transition: opacity 150ms var(--cp-ease), transform 120ms var(--cp-ease);
 }
 
 .cp-btn-destructive:hover:not(:disabled) {
     opacity: 0.9;
 }
 
+.cp-btn-destructive:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
 .cp-badge-primary {
     background-color: var(--cp-primary-subtle);
     color: var(--cp-link);
-    border: 1px solid var(--cp-border);
+    border: 1px solid color-mix(in srgb, var(--cp-primary) 22%, var(--cp-border));
 }
 
 .cp-input {
     background-color: var(--cp-surface-elevated);
     color: var(--cp-text-primary);
-    border: 1px solid var(--cp-border);
-    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--cp-text-primary) 12%, var(--cp-border));
+    border-radius: 10px;
     min-height: 44px;
     padding: 0.625rem 0.875rem;
     width: 100%;
-    transition: border-color 150ms ease;
+    transition: border-color 150ms var(--cp-ease), background-color 150ms var(--cp-ease);
+}
+
+.cp-input:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--cp-text-primary) 22%, var(--cp-border));
 }
 
 .cp-input:focus {
@@ -154,9 +187,10 @@
 
 .cp-nav-active {
     position: relative;
-    background-color: color-mix(in srgb, var(--cp-primary) 8%, var(--cp-surface-elevated));
+    background-color: color-mix(in srgb, var(--cp-primary) 9%, var(--cp-surface-elevated));
     color: var(--cp-text-primary);
     font-weight: 500;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cp-text-primary) 6%, transparent);
 }
 
 .cp-nav-active::before {
@@ -177,18 +211,6 @@
 
 .cp-tabular {
     font-variant-numeric: tabular-nums;
-}
-
-.cp-btn-primary,
-.cp-btn-secondary,
-.cp-btn-destructive {
-    transition: background-color 140ms var(--cp-ease), border-color 140ms var(--cp-ease), color 140ms var(--cp-ease), transform 120ms var(--cp-ease);
-}
-
-.cp-btn-primary:active:not(:disabled),
-.cp-btn-secondary:active:not(:disabled),
-.cp-btn-destructive:active:not(:disabled) {
-    transform: scale(0.985);
 }
 
 .cp-table {
@@ -217,51 +239,88 @@
 }
 
 .cp-table tbody tr:hover td {
-    background-color: color-mix(in srgb, var(--cp-text-primary) 2%, transparent);
-}
-
-.cp-hero-glow {
-    background:
-        radial-gradient(900px circle at 15% 10%, color-mix(in srgb, var(--cp-primary) 16%, transparent), transparent 55%),
-        radial-gradient(700px circle at 85% 20%, color-mix(in srgb, var(--cp-link) 12%, transparent), transparent 50%);
+    background-color: color-mix(in srgb, var(--cp-text-primary) 2.5%, transparent);
 }
 
 .cp-glass {
-    background-color: color-mix(in srgb, var(--cp-surface-elevated) 78%, transparent);
+    background-color: color-mix(in srgb, var(--cp-surface-elevated) 92%, transparent);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    border: 1px solid color-mix(in srgb, var(--cp-text-primary) 12%, var(--cp-border));
+    border: 1px solid color-mix(in srgb, var(--cp-text-primary) 10%, var(--cp-border));
 }
 
-.cp-glow-primary {
-    box-shadow: 0 8px 26px -6px color-mix(in srgb, var(--cp-primary) 48%, transparent);
+.cp-card-interactive {
+    transition: border-color 180ms var(--cp-ease), background-color 180ms var(--cp-ease);
 }
 
-.cp-card-lift {
-    transition: transform 200ms var(--cp-ease), border-color 200ms var(--cp-ease), box-shadow 200ms var(--cp-ease);
-}
-
-.cp-card-lift:hover {
-    transform: translateY(-2px);
-    border-color: color-mix(in srgb, var(--cp-primary) 40%, var(--cp-border));
-    box-shadow: 0 12px 28px -12px color-mix(in srgb, var(--cp-primary) 22%, transparent);
+.cp-card-interactive:hover {
+    border-color: color-mix(in srgb, var(--cp-text-primary) 22%, var(--cp-border));
 }
 
 .cp-story-ring {
-    padding: 2.5px;
+    padding: 2px;
     border-radius: 9999px;
-    background: linear-gradient(135deg, var(--cp-primary), color-mix(in srgb, var(--cp-primary) 45%, var(--cp-error) 55%));
+    border: 2px solid var(--cp-primary);
+}
+
+.cp-live-ring {
+    padding: 2px;
+    border-radius: 9999px;
+    border: 2px solid var(--cp-error);
 }
 
 .cp-locked-stage {
     position: relative;
     overflow: hidden;
     border-radius: 12px;
-    border: 1px solid color-mix(in srgb, var(--cp-primary) 22%, var(--cp-border));
-    background:
-        radial-gradient(circle at 18% 22%, color-mix(in srgb, var(--cp-primary) 28%, transparent), transparent 52%),
-        radial-gradient(circle at 82% 78%, color-mix(in srgb, var(--cp-link) 24%, transparent), transparent 56%),
-        color-mix(in srgb, var(--cp-surface-elevated) 88%, var(--cp-primary));
+    border: 1px solid color-mix(in srgb, var(--cp-text-primary) 10%, var(--cp-border));
+    background-color: color-mix(in srgb, var(--cp-surface) 92%, var(--cp-text-primary) 8%);
+}
+
+.cp-media-scrim {
+    background: linear-gradient(
+        to top,
+        var(--cp-surface-elevated) 0%,
+        color-mix(in srgb, var(--cp-surface-elevated) 55%, transparent) 42%,
+        transparent 100%
+    );
+}
+
+.cp-hero-scene-scrim {
+    background: linear-gradient(
+        90deg,
+        var(--cp-surface) 0%,
+        color-mix(in srgb, var(--cp-surface) 88%, transparent) 46%,
+        color-mix(in srgb, var(--cp-surface) 38%, transparent) 100%
+    );
+}
+
+@keyframes cpFadeRise {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.cp-enter {
+    animation: cpFadeRise 380ms var(--cp-ease) both;
+}
+
+.cp-enter-delay-1 {
+    animation-delay: 50ms;
+}
+
+.cp-enter-delay-2 {
+    animation-delay: 100ms;
+}
+
+.cp-enter-delay-3 {
+    animation-delay: 150ms;
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

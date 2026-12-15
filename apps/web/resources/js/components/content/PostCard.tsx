@@ -131,7 +131,7 @@ export function PostCard({
                                                 src={m.playback_url}
                                                 alt={m.alt_text ?? 'Creator post media'}
                                                 loading="lazy"
-                                                className="w-full rounded-[12px] border object-cover max-h-[420px] transition-transform duration-300 hover:scale-[1.01]"
+                                                className="w-full rounded-[12px] border object-cover max-h-[460px]"
                                                 style={{ borderColor: 'var(--cp-border)' }}
                                             />
                                         )}
@@ -160,33 +160,30 @@ export function PostCard({
                             aria-hidden="true"
                             className="absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-45"
                         />
-                        <div className="cp-glass relative z-10 w-full max-w-sm rounded-[16px] p-5 text-center space-y-3">
-                            <div
-                                className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
-                                style={{ backgroundColor: 'var(--cp-primary-subtle)', color: 'var(--cp-primary)' }}
-                            >
-                                <Lock className="h-5 w-5" />
+                        <div className="cp-glass relative z-10 w-full max-w-sm rounded-[14px] p-5 text-center space-y-3">
+                            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-[10px] cp-badge-primary">
+                                <Lock className="h-4 w-4" strokeWidth={1.5} />
                             </div>
                             <div className="space-y-1">
-                                <p className="text-sm font-semibold">{post.teaser_text ?? 'Locked creator release'}</p>
+                                <p className="text-sm font-medium">{post.teaser_text ?? 'Locked creator release'}</p>
                                 <p className="text-xs cp-text-muted leading-relaxed">
                                     {post.lock_reason === 'FOLLOWER_REQUIRED' &&
-                                        `Follow @${post.creator.username} for free to unlock this post.`}
+                                        `Follow @${post.creator.username} for free to view this post.`}
                                     {post.lock_reason === 'SUBSCRIPTION_REQUIRED' &&
-                                        `Subscribe to @${post.creator.username} to unlock VIP feed access.`}
+                                        `Subscribe to @${post.creator.username} to view member posts.`}
                                     {post.lock_reason === 'PPV_PURCHASE_REQUIRED' &&
-                                        `One-time unlock (${post.ppv_price?.formatted ?? ''}). Subscriptions do not include PPV releases.`}
+                                        `One-time purchase (${post.ppv_price?.formatted ?? ''}). Subscriptions do not include PPV releases.`}
                                 </p>
                             </div>
                             {post.media_summary.total_count > 0 && (
-                                <div className="cp-mono inline-flex items-center gap-3 text-[11px] cp-text-muted">
+                                <div className="cp-mono inline-flex items-center gap-3 text-xs cp-text-muted">
                                     <span className="inline-flex items-center gap-1">
-                                        <ImageIcon className="h-3.5 w-3.5" />
-                                        {post.media_summary.image_count} Photos
+                                        <ImageIcon className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                        {post.media_summary.image_count} photos
                                     </span>
                                     <span className="inline-flex items-center gap-1">
-                                        <Video className="h-3.5 w-3.5" />
-                                        {post.media_summary.video_count} Videos
+                                        <Video className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                        {post.media_summary.video_count} videos
                                     </span>
                                 </div>
                             )}
@@ -212,19 +209,19 @@ export function PostCard({
                                                 { preserveScroll: true }
                                             );
                                         }}
-                                        className="cp-btn-primary cp-glow-primary inline-flex min-h-[38px] items-center rounded-full px-5 text-xs font-semibold"
+                                        className="cp-btn-primary inline-flex h-10 items-center rounded-[10px] px-5 text-xs font-medium"
                                     >
-                                        Unlock for {post.ppv_price.formatted}
+                                        Purchase for {post.ppv_price.formatted}
                                     </button>
                                 )}
                                 {(post.lock_reason === 'SUBSCRIPTION_REQUIRED' || post.lock_reason === 'FOLLOWER_REQUIRED') && (
                                     <Link
                                         href={`/c/${post.creator.username}`}
-                                        className="cp-btn-primary cp-glow-primary inline-flex min-h-[38px] items-center rounded-full px-5 text-xs font-semibold"
+                                        className="cp-btn-primary inline-flex h-10 items-center rounded-[10px] px-5 text-xs font-medium"
                                     >
                                         {post.lock_reason === 'SUBSCRIPTION_REQUIRED'
-                                            ? 'Subscribe to Unlock'
-                                            : 'Follow to Unlock'}
+                                            ? 'Subscribe to view'
+                                            : 'Follow to view'}
                                     </Link>
                                 )}
                             </div>

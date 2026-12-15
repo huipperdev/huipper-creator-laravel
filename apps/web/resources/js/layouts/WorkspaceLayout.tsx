@@ -160,9 +160,9 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
                             <div className="pt-2">
                                 <Link
                                     href={isApprovedCreator ? '/studio' : '/creator/apply'}
-                                    className="cp-btn-primary cp-glow-primary flex min-h-[40px] w-full items-center justify-center rounded-full px-4 text-xs font-semibold"
+                                    className="cp-btn-primary flex h-10 w-full items-center justify-center rounded-[10px] px-4 text-xs font-medium"
                                 >
-                                    {isApprovedCreator ? '+ New Post / Go Live' : 'Become a Creator'}
+                                    {isApprovedCreator ? 'New post or live' : 'Become a creator'}
                                 </Link>
                             </div>
                         </nav>

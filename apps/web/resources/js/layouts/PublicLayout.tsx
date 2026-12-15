@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { Compass, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { BrandThemeProvider, useBrandTheme } from '@/theme/ThemeProvider';
 import type { SharedPageProps } from '@/types/platform';
@@ -8,19 +8,22 @@ import type { SharedPageProps } from '@/types/platform';
 function PublicShell({
     title,
     description,
+    fullWidth = false,
     children,
 }: {
     title?: string;
     description?: string;
+    fullWidth?: boolean;
     children: React.ReactNode;
 }) {
     const { branding, auth, flash, seo } = usePage<SharedPageProps>().props;
     const { mode, setMode } = useBrandTheme();
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const pageTitle = title ? `${title} — ${branding.app_name}` : branding.default_page_title;
     const metaDesc = description ?? branding.meta_description;
 
     return (
-        <div className="min-h-screen flex flex-col cp-surface cp-hero-glow">
+        <div className="min-h-dvh flex flex-col cp-surface">
             <Head title={pageTitle}>
                 <meta name="description" content={metaDesc} />
                 {!seo.noindex && <link rel="canonical" href={seo.canonicalUrl} />}
@@ -28,22 +31,23 @@ function PublicShell({
 
             <header
                 className="sticky top-0 z-30 border-b cp-glass"
-                style={{
-                    borderColor: 'var(--cp-border)',
-                }}
+                style={{ borderColor: 'var(--cp-border)' }}
             >
                 <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-                    <div className="flex items-center gap-7">
+                    <div className="flex items-center gap-8">
                         <Link href="/" className="flex items-center gap-2.5 text-base font-medium tracking-tight">
                             <BrandMark size={24} />
                             <span>{branding.app_name}</span>
                         </Link>
-                        <nav aria-label="Public navigation" className="hidden items-center gap-4 sm:flex">
-                            <Link href="/discover" className="inline-flex items-center gap-1.5 text-sm font-medium hover:opacity-80">
-                                <Compass className="h-4 w-4" aria-hidden="true" />
-                                <span>Discover</span>
+                        <nav aria-label="Public navigation" className="hidden items-center gap-6 sm:flex">
+                            <Link
+                                href="/discover"
+                                className="text-sm font-medium cp-text-muted transition-colors hover:opacity-100"
+                                style={{ color: 'var(--cp-text-primary)' }}
+                            >
+                                Discover
                             </Link>
-                            <Link href="/support" className="text-sm cp-text-muted hover:opacity-80">
+                            <Link href="/support" className="text-sm cp-text-muted transition-colors hover:opacity-80">
                                 Help
                             </Link>
                         </nav>
@@ -54,31 +58,35 @@ function PublicShell({
                             type="button"
                             onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
                             aria-label="Toggle color theme"
-                            className="cp-btn-secondary inline-flex h-10 w-10 items-center justify-center rounded-[10px]"
+                            className="cp-btn-secondary inline-flex h-9 w-9 items-center justify-center rounded-[10px]"
                         >
-                            {mode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                            {mode === 'dark' ? (
+                                <Sun className="h-4 w-4" strokeWidth={1.5} />
+                            ) : (
+                                <Moon className="h-4 w-4" strokeWidth={1.5} />
+                            )}
                         </button>
 
                         {auth.user ? (
-                            <div className="flex items-center gap-2">
+                            <div className="hidden sm:flex items-center gap-2">
                                 {auth.user.is_staff_admin && (
                                     <Link
                                         href="/admin"
-                                        className="cp-btn-secondary inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium"
+                                        className="cp-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium"
                                     >
-                                        <ShieldCheck className="h-4 w-4" />
+                                        <ShieldCheck className="h-4 w-4" strokeWidth={1.5} />
                                         <span>Admin</span>
                                     </Link>
                                 )}
                                 <Link
                                     href="/feed"
-                                    className="cp-btn-primary inline-flex min-h-[40px] items-center rounded-[10px] px-4 text-sm font-semibold"
+                                    className="cp-btn-primary inline-flex h-9 items-center rounded-[10px] px-4 text-sm font-medium"
                                 >
-                                    Open Workspace
+                                    Open workspace
                                 </Link>
                             </div>
                         ) : (
-                            <div className="flex items-center gap-4">
+                            <div className="hidden sm:flex items-center gap-5">
                                 <Link
                                     href="/login"
                                     className="text-sm font-medium transition-opacity hover:opacity-75"
@@ -88,14 +96,71 @@ function PublicShell({
                                 </Link>
                                 <Link
                                     href="/register"
-                                    className="cp-btn-primary cp-glow-primary inline-flex min-h-[38px] items-center rounded-full px-5 text-sm font-semibold"
+                                    className="cp-btn-primary inline-flex h-9 items-center rounded-[10px] px-4 text-sm font-medium"
                                 >
                                     Sign up
                                 </Link>
                             </div>
                         )}
+
+                        <button
+                            type="button"
+                            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+                            onClick={() => setMobileMenuOpen((prev) => !prev)}
+                            className="cp-btn-secondary inline-flex h-9 w-9 items-center justify-center rounded-[10px] sm:hidden"
+                        >
+                            {mobileMenuOpen ? (
+                                <X className="h-4 w-4" strokeWidth={1.5} />
+                            ) : (
+                                <Menu className="h-4 w-4" strokeWidth={1.5} />
+                            )}
+                        </button>
                     </div>
                 </div>
+
+                {mobileMenuOpen && (
+                    <div
+                        className="border-t px-4 py-4 space-y-3 sm:hidden"
+                        style={{ borderColor: 'var(--cp-border)', backgroundColor: 'var(--cp-surface-elevated)' }}
+                    >
+                        <div className="flex flex-col gap-2">
+                            <Link href="/discover" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-sm font-medium">
+                                Discover
+                            </Link>
+                            <Link href="/support" onClick={() => setMobileMenuOpen(false)} className="py-1.5 text-sm cp-text-muted">
+                                Help
+                            </Link>
+                        </div>
+                        <div className="flex items-center gap-2 pt-2 border-t" style={{ borderColor: 'var(--cp-border)' }}>
+                            {auth.user ? (
+                                <Link
+                                    href="/feed"
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className="cp-btn-primary inline-flex h-10 flex-1 items-center justify-center rounded-[10px] text-sm font-medium"
+                                >
+                                    Open workspace
+                                </Link>
+                            ) : (
+                                <>
+                                    <Link
+                                        href="/login"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="cp-btn-secondary inline-flex h-10 flex-1 items-center justify-center rounded-[10px] text-sm font-medium"
+                                    >
+                                        Log in
+                                    </Link>
+                                    <Link
+                                        href="/register"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="cp-btn-primary inline-flex h-10 flex-1 items-center justify-center rounded-[10px] text-sm font-medium"
+                                    >
+                                        Sign up
+                                    </Link>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                )}
             </header>
 
             {(flash.success || flash.error) && (
@@ -112,15 +177,17 @@ function PublicShell({
                 </div>
             )}
 
-            <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
+            <main className={fullWidth ? 'w-full flex-1' : 'mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6'}>
+                {children}
+            </main>
 
             <footer
                 className="border-t py-8 text-sm"
                 style={{ backgroundColor: 'var(--cp-surface-elevated)', borderColor: 'var(--cp-border)' }}
             >
                 <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6">
-                    <p className="cp-text-muted">{branding.footer_text}</p>
-                    <nav aria-label="Legal and support" className="flex flex-wrap gap-4 text-xs cp-text-muted">
+                    <p className="cp-text-muted text-xs">{branding.footer_text}</p>
+                    <nav aria-label="Legal and support" className="flex flex-wrap gap-5 text-xs cp-text-muted">
                         <Link href="/terms" className="cp-link">
                             Terms
                         </Link>
@@ -146,17 +213,19 @@ function PublicShell({
 export function PublicLayout({
     title,
     description,
+    fullWidth = false,
     children,
 }: {
     title?: string;
     description?: string;
+    fullWidth?: boolean;
     children: React.ReactNode;
 }) {
     const { branding, auth } = usePage<SharedPageProps>().props;
 
     return (
         <BrandThemeProvider branding={branding} initialPreference={auth.user?.theme_preference ?? 'system'}>
-            <PublicShell title={title} description={description}>
+            <PublicShell title={title} description={description} fullWidth={fullWidth}>
                 {children}
             </PublicShell>
         </BrandThemeProvider>

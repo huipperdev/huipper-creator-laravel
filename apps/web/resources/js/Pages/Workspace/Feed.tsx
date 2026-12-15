@@ -81,7 +81,7 @@ export default function Feed({
                                         }}
                                         className="flex flex-col items-center gap-1.5 shrink-0 group"
                                     >
-                                        <span className="cp-story-ring transition-transform group-hover:scale-105">
+                                        <span className="cp-story-ring transition-opacity group-hover:opacity-85">
                                             <img
                                                 src={resolveCreatorCover(group.creator.username)}
                                                 alt={group.creator.display_name}
@@ -117,10 +117,10 @@ export default function Feed({
                         </div>
                         <Link
                             href={isApprovedCreator ? '/studio' : '/discover'}
-                            className="cp-btn-primary inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold shrink-0"
+                            className="cp-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-4 text-xs font-medium shrink-0"
                         >
-                            {isApprovedCreator ? <PenTool className="h-3.5 w-3.5" /> : <Compass className="h-3.5 w-3.5" />}
-                            <span>{isApprovedCreator ? 'Compose Post' : 'Discover'}</span>
+                            {isApprovedCreator ? <PenTool className="h-3.5 w-3.5" strokeWidth={1.5} /> : <Compass className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                            <span>{isApprovedCreator ? 'Compose post' : 'Discover'}</span>
                         </Link>
                     </div>
 
@@ -197,8 +197,8 @@ export default function Feed({
                                                 type="text"
                                                 value={storyReply}
                                                 onChange={(e) => setStoryReply(e.target.value)}
-                                                placeholder={`Reply to @${activeStoryGroup.creator.username}...`}
-                                                className="cp-input flex-1 text-xs rounded-full"
+                                                placeholder={`Reply to @${activeStoryGroup.creator.username}`}
+                                                className="cp-input flex-1 text-xs"
                                             />
                                             <Button type="submit">Reply</Button>
                                         </form>
@@ -252,9 +252,9 @@ export default function Feed({
                             <div className="pt-2">
                                 <Link
                                     href="/discover"
-                                    className="cp-btn-primary cp-glow-primary inline-flex min-h-[42px] items-center rounded-full px-6 text-sm font-semibold"
+                                    className="cp-btn-primary inline-flex h-10 items-center rounded-[10px] px-5 text-sm font-medium"
                                 >
-                                    Explore Creators
+                                    Browse creators
                                 </Link>
                             </div>
                         </section>
@@ -288,21 +288,21 @@ export default function Feed({
                         }}
                         className="relative"
                     >
-                        <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 cp-text-muted" />
+                        <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 cp-text-muted" strokeWidth={1.5} />
                         <input
                             type="search"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search creators or tags"
+                            placeholder="Search creators"
                             aria-label="Search creators"
-                            className="cp-input rounded-full pl-10 text-sm"
+                            className="cp-input pl-10 text-sm"
                         />
                     </form>
 
                     <div className="cp-card p-4 space-y-3">
                         <div className="flex items-center justify-between">
-                            <h2 className="text-xs font-semibold uppercase tracking-wider cp-text-muted">
-                                Suggestions
+                            <h2 className="text-xs font-medium cp-text-muted">
+                                Suggested creators
                             </h2>
                             <Link href="/discover" className="text-xs font-medium cp-link">
                                 See all
@@ -310,7 +310,7 @@ export default function Feed({
                         </div>
 
                         {suggestedCreators.length === 0 ? (
-                            <p className="text-xs cp-text-muted">Explore Discover to find approved creators.</p>
+                            <p className="text-xs cp-text-muted">Browse Discover to find verified creators.</p>
                         ) : (
                             <div className="space-y-3">
                                 {suggestedCreators.map((creator) => {
@@ -320,31 +320,24 @@ export default function Feed({
                                         <Link
                                             key={creator.public_id}
                                             href={`/c/${creator.username}`}
-                                            className="block rounded-[12px] border overflow-hidden cp-card-lift"
+                                            className="block rounded-[12px] border overflow-hidden cp-card-interactive"
                                             style={{ borderColor: 'var(--cp-border)' }}
                                         >
                                             <div className="relative h-16 w-full overflow-hidden">
                                                 <img
                                                     src={cover}
                                                     alt={creator.display_name}
+                                                    loading="lazy"
                                                     className="h-full w-full object-cover"
                                                 />
-                                                <div
-                                                    className="absolute inset-0"
-                                                    style={{
-                                                        background:
-                                                            'linear-gradient(to top, var(--cp-surface-elevated) 8%, transparent 80%)',
-                                                    }}
-                                                />
+                                                <div className="cp-media-scrim absolute inset-0" />
                                                 {creator.is_currently_live && (
-                                                    <span
-                                                        className="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                                                        style={{
-                                                            backgroundColor: 'var(--cp-error)',
-                                                            color: 'var(--cp-on-primary)',
-                                                        }}
-                                                    >
-                                                        LIVE
+                                                    <span className="cp-glass absolute top-2 right-2 inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium">
+                                                        <span
+                                                            className="h-1.5 w-1.5 rounded-full"
+                                                            style={{ backgroundColor: 'var(--cp-error)' }}
+                                                        />
+                                                        Live
                                                     </span>
                                                 )}
                                             </div>
@@ -353,14 +346,15 @@ export default function Feed({
                                                     <img
                                                         src={avatar}
                                                         alt={creator.display_name}
+                                                        loading="lazy"
                                                         className="h-11 w-11 shrink-0 rounded-full object-cover border-2"
                                                         style={{ borderColor: 'var(--cp-surface-elevated)' }}
                                                     />
                                                     <div className="pt-3 min-w-0">
-                                                        <p className="text-xs font-semibold inline-flex items-center gap-1 truncate max-w-full">
+                                                        <p className="text-xs font-medium inline-flex items-center gap-1 truncate max-w-full">
                                                             <span className="truncate">{creator.display_name}</span>
                                                             {creator.is_verified_badge && (
-                                                                <CheckCircle2 className="h-3 w-3 shrink-0" style={{ color: 'var(--cp-link)' }} />
+                                                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} style={{ color: 'var(--cp-link)' }} />
                                                             )}
                                                         </p>
                                                         <p className="cp-mono text-[11px] cp-text-muted truncate">
@@ -368,13 +362,7 @@ export default function Feed({
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <span
-                                                    className="mt-3 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                                                    style={{
-                                                        backgroundColor: 'var(--cp-primary-subtle)',
-                                                        color: 'var(--cp-link)',
-                                                    }}
-                                                >
+                                                <span className="mt-3 shrink-0 rounded-[6px] border px-2 py-0.5 text-[11px] font-medium cp-badge-primary">
                                                     {creator.is_following ? 'Following' : 'View'}
                                                 </span>
                                             </div>

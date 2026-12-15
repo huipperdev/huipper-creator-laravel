@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Ban, CheckCircle2, ExternalLink, MapPin, MessageSquare, Radio } from 'lucide-react';
+import { Ban, CheckCircle2, ExternalLink, MapPin, MessageSquare } from 'lucide-react';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { PostCard, type SerializedPost } from '@/components/content/PostCard';
 import { Button } from '@/components/ui/Button';
@@ -98,40 +98,37 @@ export default function CreatorProfile({
             title={`${creator.display_name} (@${creator.username})`}
             description={creator.headline ?? creator.bio ?? `Follow @${creator.username}`}
         >
-            <div className="mx-auto max-w-3xl space-y-6">
-                <section className="cp-card overflow-hidden">
-                    <div className="relative h-48 sm:h-56 w-full overflow-hidden border-b" style={{ borderColor: 'var(--cp-border)' }}>
+            <div className="mx-auto max-w-3xl space-y-6 cp-enter">
+                <section className="cp-card overflow-hidden rounded-[16px]">
+                    <div
+                        className="relative h-52 sm:h-64 w-full overflow-hidden border-b"
+                        style={{ borderColor: 'var(--cp-border)' }}
+                    >
                         <img
                             src={resolvedCover}
                             alt={`${creator.display_name} cover`}
                             className="h-full w-full object-cover"
                         />
-                        <div
-                            className="absolute inset-0"
-                            style={{
-                                background:
-                                    'linear-gradient(to top, var(--cp-surface-elevated) 4%, transparent 65%)',
-                            }}
-                        />
+                        <div className="cp-media-scrim absolute inset-0" />
                         {creator.is_currently_live && (
                             <Link
                                 href="/live"
-                                className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
-                                style={{
-                                    backgroundColor: 'var(--cp-error)',
-                                    color: 'var(--cp-on-primary)',
-                                }}
+                                className="cp-glass absolute top-4 right-4 inline-flex items-center gap-2 rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                                style={{ color: 'var(--cp-text-primary)' }}
                             >
-                                <Radio className="h-3.5 w-3.5 animate-pulse" />
-                                <span>LIVE NOW</span>
+                                <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: 'var(--cp-error)' }}
+                                />
+                                <span>Live now</span>
                             </Link>
                         )}
                     </div>
 
                     <div className="px-6 pb-6 space-y-5">
-                        <div className="flex flex-wrap items-end justify-between gap-4 -mt-12 relative z-10">
+                        <div className="flex flex-wrap items-end justify-between gap-4 -mt-14 relative z-10">
                             <div className="flex items-end gap-4">
-                                <div className={creator.is_currently_live ? 'cp-story-ring shrink-0' : 'shrink-0'}>
+                                <div className={creator.is_currently_live ? 'cp-live-ring shrink-0' : 'shrink-0'}>
                                     <img
                                         src={resolvedAvatar}
                                         alt={creator.display_name}
@@ -139,24 +136,22 @@ export default function CreatorProfile({
                                         style={{ borderColor: 'var(--cp-surface-elevated)' }}
                                     />
                                 </div>
-                                <div className="pb-1">
+                                <div className="pb-1 space-y-0.5">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <h1 className="text-2xl font-semibold tracking-tight">{creator.display_name}</h1>
+                                        <h1 className="cp-display text-3xl sm:text-4xl">{creator.display_name}</h1>
                                         {creator.is_verified_badge && (
                                             <span title={creator.verification_badge_note ?? 'Verified creator'}>
-                                                <CheckCircle2 className="h-5 w-5" style={{ color: 'var(--cp-link)' }} />
+                                                <CheckCircle2
+                                                    className="h-5 w-5"
+                                                    strokeWidth={1.5}
+                                                    style={{ color: 'var(--cp-link)' }}
+                                                />
                                             </span>
                                         )}
-                                        <StatusChip
-                                            label={
-                                                creator.profile_mode === 'free'
-                                                    ? 'Free Profile'
-                                                    : 'Subscription Profile'
-                                            }
-                                            tone="primary"
-                                        />
                                     </div>
-                                    <p className="cp-mono text-sm cp-text-muted">@{creator.username}</p>
+                                    <p className="cp-mono text-xs cp-text-muted">
+                                        @{creator.username} · {creator.profile_mode === 'free' ? 'Free profile' : 'Members profile'}
+                                    </p>
                                 </div>
                             </div>
 
@@ -165,29 +160,28 @@ export default function CreatorProfile({
                                     <Button
                                         variant={creator.viewer_state.is_following ? 'secondary' : 'primary'}
                                         onClick={toggleFollow}
-                                        className="rounded-full px-5"
                                     >
-                                        {creator.viewer_state.is_following ? 'Following' : 'Follow Free'}
+                                        {creator.viewer_state.is_following ? 'Following' : 'Follow free'}
                                     </Button>
-                                    <Button variant="secondary" onClick={openMessageThread} className="rounded-full px-4">
-                                        <MessageSquare className="h-4 w-4 mr-1.5 inline" />
-                                        Message
+                                    <Button variant="secondary" onClick={openMessageThread}>
+                                        <MessageSquare className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                                        <span>Message</span>
                                     </Button>
                                     {isAuthenticated && (
                                         <>
                                             <Button
                                                 variant="secondary"
                                                 onClick={() => router.post(`/users/${creator.public_id}/mute`)}
-                                                className="rounded-full px-4"
                                             >
                                                 Mute
                                             </Button>
                                             <Button
                                                 variant="secondary"
+                                                aria-label={`Block ${creator.display_name}`}
                                                 onClick={() => router.post(`/users/${creator.public_id}/block`)}
-                                                className="rounded-full px-3"
+                                                className="px-3"
                                             >
-                                                <Ban className="h-4 w-4" />
+                                                <Ban className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                                             </Button>
                                         </>
                                     )}
@@ -195,33 +189,35 @@ export default function CreatorProfile({
                             )}
                         </div>
 
-                        {creator.headline && <p className="font-medium">{creator.headline}</p>}
-                        {creator.bio && <p className="text-sm cp-text-muted whitespace-pre-line">{creator.bio}</p>}
+                        {creator.headline && <p className="text-base font-medium">{creator.headline}</p>}
+                        {creator.bio && (
+                            <p className="text-sm cp-text-muted leading-relaxed whitespace-pre-line max-w-prose">
+                                {creator.bio}
+                            </p>
+                        )}
 
                         {!creator.viewer_state.is_self && plans.length > 0 && (
-                            <div
-                                className="rounded-[14px] border p-5 space-y-3 cp-hero-glow"
-                                style={{ borderColor: 'color-mix(in srgb, var(--cp-primary) 45%, var(--cp-border))' }}
-                            >
+                            <div className="cp-card-subtle p-5 space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div>
-                                        <p className="text-sm font-semibold">VIP Membership Subscription</p>
+                                    <div className="space-y-0.5">
+                                        <p className="text-sm font-medium">Membership tiers</p>
                                         <p className="text-xs cp-text-muted">
-                                            Weekly and monthly options unlock identical subscriber posts and stories. PPV releases remain separately priced.
+                                            Weekly and monthly memberships include the same member posts and stories. Pay-per-view releases are priced separately.
                                         </p>
                                     </div>
                                     {creator.viewer_state.is_subscribed && (
-                                        <StatusChip label="Active Subscriber" tone="success" />
+                                        <StatusChip label="Active member" tone="success" />
                                     )}
                                 </div>
                                 {!creator.viewer_state.is_subscribed && (
-                                    <div className="flex flex-wrap gap-2.5 pt-1">
+                                    <div className="grid gap-2.5 sm:grid-cols-2">
                                         {plans.map((plan) => (
                                             <Button
                                                 key={plan.public_id}
                                                 variant="primary"
+                                                fullWidth
                                                 onClick={() => startSubscriptionCheckout(plan)}
-                                                className="rounded-full cp-glow-primary px-6"
+                                                className="min-h-[44px]"
                                             >
                                                 Subscribe {plan.price_formatted} / {plan.interval}
                                             </Button>
@@ -231,17 +227,26 @@ export default function CreatorProfile({
                             </div>
                         )}
 
-                        <div className="flex flex-wrap items-center gap-5 text-xs cp-text-muted border-t pt-4" style={{ borderColor: 'var(--cp-border)' }}>
+                        <div
+                            className="flex flex-wrap items-center gap-5 text-xs cp-text-muted border-t pt-4"
+                            style={{ borderColor: 'var(--cp-border)' }}
+                        >
                             <span className="cp-mono">
-                                <strong style={{ color: 'var(--cp-text-primary)' }}>{creator.followers_count}</strong> followers
+                                <strong className="font-medium" style={{ color: 'var(--cp-text-primary)' }}>
+                                    {creator.followers_count}
+                                </strong>{' '}
+                                followers
                             </span>
                             <span className="cp-mono">
-                                <strong style={{ color: 'var(--cp-text-primary)' }}>{creator.posts_count}</strong> posts
+                                <strong className="font-medium" style={{ color: 'var(--cp-text-primary)' }}>
+                                    {creator.posts_count}
+                                </strong>{' '}
+                                posts
                             </span>
-                            {creator.category && <span>Category: {creator.category.name}</span>}
+                            {creator.category && <span>{creator.category.name}</span>}
                             {creator.location_label && (
                                 <span className="inline-flex items-center gap-1">
-                                    <MapPin className="h-3.5 w-3.5" />
+                                    <MapPin className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                                     {creator.location_label}
                                 </span>
                             )}
@@ -254,7 +259,7 @@ export default function CreatorProfile({
                                     className="inline-flex items-center gap-1 cp-link"
                                 >
                                     <span>{lnk.label}</span>
-                                    <ExternalLink className="h-3 w-3" />
+                                    <ExternalLink className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                                 </a>
                             ))}
                         </div>
@@ -262,9 +267,12 @@ export default function CreatorProfile({
                 </section>
 
                 <section className="space-y-4">
-                    <h2 className="text-lg font-bold">Posts</h2>
+                    <div className="flex items-baseline justify-between">
+                        <h2 className="text-lg font-medium">Posts</h2>
+                        <span className="cp-mono text-xs cp-text-muted">{posts.length} shown</span>
+                    </div>
                     {posts.length === 0 ? (
-                        <div className="cp-card p-8 text-center text-sm cp-text-muted">No published posts yet.</div>
+                        <div className="cp-card p-10 text-center text-sm cp-text-muted">No published posts yet.</div>
                     ) : (
                         posts.map((post) => (
                             <PostCard key={post.public_id} post={post} isAuthenticated={isAuthenticated} />

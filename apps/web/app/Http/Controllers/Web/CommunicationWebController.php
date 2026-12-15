@@ -328,9 +328,9 @@ class CommunicationWebController extends Controller
     public function renewWebCallToken(Request $request, string $callPublicId): \Illuminate\Http\JsonResponse
     {
         $call = CallSession::query()->where('public_id', $callPublicId)->firstOrFail();
-        $rtc = $this->rtc->renewCallToken($request->user(), $call);
+        $renewed = $this->rtc->renewCallToken($request->user(), $call);
 
-        return response()->json(['rtc' => $rtc]);
+        return response()->json(['rtc' => $renewed['rtc']]);
     }
 
     public function requestWebVideoUpgrade(Request $request, string $callPublicId): RedirectResponse
@@ -403,7 +403,7 @@ class CommunicationWebController extends Controller
                         ->join('users', 'users.id', '=', 'live_participants.user_id')
                         ->where('live_participants.live_session_id', $stageSession->id)
                         ->whereNull('live_participants.left_at_utc')
-                        ->where('live_participants.is_kicked', false)
+                        ->whereNull('live_participants.kicked_at_utc')
                         ->orderBy('live_participants.id')
                         ->limit(50)
                         ->get([
@@ -455,9 +455,9 @@ class CommunicationWebController extends Controller
     public function renewWebLiveToken(Request $request, string $livePublicId): \Illuminate\Http\JsonResponse
     {
         $session = LiveSession::query()->where('public_id', $livePublicId)->firstOrFail();
-        $rtc = $this->rtc->renewLiveToken($request->user(), $session);
+        $renewed = $this->rtc->renewLiveToken($request->user(), $session);
 
-        return response()->json(['rtc' => $rtc]);
+        return response()->json(['rtc' => $renewed['rtc']]);
     }
 
     public function markWebLiveReconnecting(Request $request, string $livePublicId): RedirectResponse
