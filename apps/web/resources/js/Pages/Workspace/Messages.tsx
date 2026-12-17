@@ -5,6 +5,7 @@ import { WorkspaceLayout } from '@/layouts/WorkspaceLayout';
 import { StatusChip } from '@/components/ui/FormField';
 import { AgoraLiveStage } from '@/components/realtime/AgoraLiveStage';
 import { getReverbEcho } from '@/lib/echo';
+import { resolveCreatorAvatar } from '@/lib/creatorVisuals';
 import type { SharedPageProps } from '@/types/platform';
 
 interface ConversationItem {
@@ -214,358 +215,398 @@ export default function Messages({
 
     return (
         <WorkspaceLayout title="Messages">
-            <div className="grid gap-4 md:grid-cols-3">
-                <section className="cp-card p-4 space-y-2">
-                    <h2 className="text-sm font-semibold">Conversations</h2>
-                    {conversations.length === 0 ? (
-                        <p className="text-xs cp-text-muted">No conversations yet. Visit a creator profile to start a 1:1 chat.</p>
-                    ) : (
-                        <div className="space-y-1.5">
-                            {conversations.map((c) => (
-                                <Link
-                                    key={c.public_id}
-                                    href={`/messages?c=${c.public_id}`}
-                                    className={`flex items-center justify-between rounded-[10px] px-3 py-2 text-sm ${
-                                        c.public_id === activeConversationPublicId ? 'cp-nav-active' : 'hover:opacity-85'
-                                    }`}
-                                >
-                                    <div className="truncate">
-                                        <p className="font-medium truncate">{c.counterparty_name}</p>
-                                        <p className="text-xs cp-text-muted truncate">@{c.counterparty_username}</p>
-                                    </div>
-                                    {c.unread_count > 0 && <StatusChip label={`${c.unread_count}`} tone="primary" />}
-                                </Link>
-                            ))}
-                        </div>
-                    )}
-                </section>
+            <div className="space-y-5 cp-enter">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h2 className="cp-display text-2xl sm:text-3xl">Direct messages</h2>
+                        <p className="text-xs cp-text-muted mt-0.5">
+                            One-to-one creator threads, locked drops, and live 1:1 audio or video calls
+                        </p>
+                    </div>
+                    <span className="cp-mono text-xs cp-text-muted">
+                        {conversations.length} {conversations.length === 1 ? 'thread' : 'threads'}
+                    </span>
+                </div>
 
-                <section className="cp-card md:col-span-2 p-4 flex flex-col justify-between gap-4 min-h-[460px]">
-                    {!activeConversationPublicId ? (
-                        <div className="flex flex-1 items-center justify-center text-sm cp-text-muted">
-                            Select a conversation to view messages.
-                        </div>
-                    ) : (
-                        <>
-                            {/* Thread header + 1:1 Free Audio/Video Call Controls */}
-                            <div
-                                className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
-                                style={{ borderColor: 'var(--cp-border)' }}
-                            >
-                                <div>
-                                    <p className="text-sm font-semibold">
-                                        {activeConversation?.counterparty_name ?? 'Conversation'}
-                                    </p>
-                                    <p className="text-xs cp-text-muted">
-                                        @{activeConversation?.counterparty_username}
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => startCall('audio')}
-                                        disabled={Boolean(activeCall) || Boolean(activeConversation?.is_locked_by_moderation)}
-                                        className="cp-btn-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium"
-                                    >
-                                        <Phone className="h-3.5 w-3.5" />
-                                        <span>Audio Call</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => startCall('video')}
-                                        disabled={Boolean(activeCall) || Boolean(activeConversation?.is_locked_by_moderation)}
-                                        className="cp-btn-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium"
-                                    >
-                                        <Video className="h-3.5 w-3.5" />
-                                        <span>Video Call</span>
-                                    </button>
-                                    {activeConversation?.counterparty_public_id && (
+                <div className="grid gap-5 md:grid-cols-3">
+                    <section className="cp-glass-panel p-4 space-y-3">
+                        <h3 className="text-xs font-medium cp-text-muted px-1">Conversations</h3>
+                        {conversations.length === 0 ? (
+                            <p className="text-xs cp-text-muted px-1">
+                                No conversations yet. Visit a creator profile to start a 1:1 chat.
+                            </p>
+                        ) : (
+                            <div className="space-y-1.5">
+                                {conversations.map((c) => {
+                                    const avatarSrc = resolveCreatorAvatar(c.counterparty_username);
+                                    const isActive = c.public_id === activeConversationPublicId;
+                                    return (
+                                        <Link
+                                            key={c.public_id}
+                                            href={`/messages?c=${c.public_id}`}
+                                            className={`flex items-center justify-between gap-2.5 rounded-[12px] px-3 py-2.5 text-sm transition-colors ${
+                                                isActive ? 'cp-nav-active' : 'cp-nav-row'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <img
+                                                    src={avatarSrc}
+                                                    alt={c.counterparty_name}
+                                                    className="h-9 w-9 shrink-0 rounded-full object-cover border"
+                                                    style={{ borderColor: 'var(--cp-border)' }}
+                                                />
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-medium truncate">{c.counterparty_name}</p>
+                                                    <p className="cp-mono text-[11px] cp-text-muted truncate">
+                                                        @{c.counterparty_username}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            {c.unread_count > 0 && <StatusChip label={`${c.unread_count}`} tone="primary" />}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="cp-glass-panel md:col-span-2 p-5 flex flex-col justify-between gap-4 min-h-[500px]">
+                        {!activeConversationPublicId ? (
+                            <div className="flex flex-1 items-center justify-center text-sm cp-text-muted">
+                                Select a conversation to view messages.
+                            </div>
+                        ) : (
+                            <>
+                                {/* Thread header + 1:1 Free Audio/Video Call Controls */}
+                                <div className="cp-card-subtle px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        {activeConversation && (
+                                            <img
+                                                src={resolveCreatorAvatar(activeConversation.counterparty_username)}
+                                                alt={activeConversation.counterparty_name}
+                                                className="h-10 w-10 shrink-0 rounded-full object-cover border"
+                                                style={{ borderColor: 'var(--cp-border)' }}
+                                            />
+                                        )}
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold truncate">
+                                                {activeConversation?.counterparty_name ?? 'Conversation'}
+                                            </p>
+                                            <p className="cp-mono text-xs cp-text-muted truncate">
+                                                @{activeConversation?.counterparty_username}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
                                         <button
                                             type="button"
-                                            title="Block user"
-                                            onClick={() => router.post(`/users/${activeConversation.counterparty_public_id}/block`)}
-                                            className="cp-btn-secondary inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-xs font-medium"
+                                            onClick={() => startCall('audio')}
+                                            disabled={Boolean(activeCall) || Boolean(activeConversation?.is_locked_by_moderation)}
+                                            className="cp-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium"
                                         >
-                                            <Ban className="h-3.5 w-3.5" />
-                                            <span>Block</span>
+                                            <Phone className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                            <span>Audio call</span>
                                         </button>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Active or Ringing 1:1 Call Banner / Stage */}
-                            {activeCall && (
-                                <div
-                                    className="rounded-[12px] border p-3 space-y-3"
-                                    style={{ borderColor: 'var(--cp-border)', backgroundColor: 'var(--cp-surface-muted)' }}
-                                >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="flex items-center gap-2 text-xs font-semibold">
-                                            <PhoneCall className="h-4 w-4" style={{ color: 'var(--cp-primary)' }} />
-                                            <span>
-                                                {activeCall.call_type.toUpperCase()} CALL • {activeCall.status.toUpperCase()}
-                                            </span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            {activeCall.status === 'ringing' && activeCall.is_callee && (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => router.post(`/calls/${activeCall.public_id}/accept`)}
-                                                        className="cp-btn-primary rounded-[8px] px-3 py-1 text-xs font-medium"
-                                                    >
-                                                        Accept
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => router.post(`/calls/${activeCall.public_id}/decline`)}
-                                                        className="cp-btn-secondary rounded-[8px] px-3 py-1 text-xs font-medium"
-                                                    >
-                                                        Decline
-                                                    </button>
-                                                </>
-                                            )}
-                                            {activeCall.status === 'active' && activeCall.call_type === 'audio' && !activeCall.video_upgrade_pending && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/request`)}
-                                                    className="cp-btn-secondary rounded-[8px] px-3 py-1 text-xs font-medium"
-                                                >
-                                                    Request Video
-                                                </button>
-                                            )}
-                                            {activeCall.video_upgrade_requested_by_other && (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/respond`, { accept: true })}
-                                                        className="cp-btn-primary rounded-[8px] px-3 py-1 text-xs font-medium"
-                                                    >
-                                                        Accept Video
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/respond`, { accept: false })}
-                                                        className="cp-btn-secondary rounded-[8px] px-3 py-1 text-xs font-medium"
-                                                    >
-                                                        Keep Audio
-                                                    </button>
-                                                </>
-                                            )}
+                                        <button
+                                            type="button"
+                                            onClick={() => startCall('video')}
+                                            disabled={Boolean(activeCall) || Boolean(activeConversation?.is_locked_by_moderation)}
+                                            className="cp-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium"
+                                        >
+                                            <Video className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                            <span>Video call</span>
+                                        </button>
+                                        {activeConversation?.counterparty_public_id && (
                                             <button
                                                 type="button"
-                                                onClick={() => router.post(`/calls/${activeCall.public_id}/end`)}
-                                                className="cp-btn-secondary inline-flex items-center gap-1 rounded-[8px] px-3 py-1 text-xs font-medium"
+                                                title="Block user"
+                                                onClick={() => router.post(`/users/${activeConversation.counterparty_public_id}/block`)}
+                                                className="cp-btn-secondary inline-flex h-9 items-center gap-1 rounded-[10px] px-2.5 text-xs font-medium"
                                             >
-                                                <PhoneOff className="h-3.5 w-3.5" />
-                                                <span>End Call</span>
+                                                <Ban className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                                <span>Block</span>
                                             </button>
-                                        </div>
+                                        )}
                                     </div>
-                                    {activeCall.status === 'active' && activeCall.rtc && (
-                                        <AgoraLiveStage
-                                            appId={activeCall.rtc.app_id}
-                                            channelName={activeCall.rtc.channel_name}
-                                            rtcToken={activeCall.rtc.rtc_token}
-                                            uid={activeCall.rtc.uid}
-                                            role="publisher"
-                                            audioOnly={activeCall.call_type === 'audio'}
-                                            title={`1:1 ${activeCall.call_type.toUpperCase()} Call`}
-                                            onRenewToken={async () => {
-                                                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
-                                                const res = await fetch(`/calls/${activeCall.public_id}/token`, {
-                                                    method: 'POST',
-                                                    headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
-                                                });
-                                                const data = await res.json();
-                                                return data?.rtc?.rtc_token ?? null;
-                                            }}
-                                            onLeave={() => router.post(`/calls/${activeCall.public_id}/end`)}
-                                        />
-                                    )}
                                 </div>
-                            )}
 
-                            {/* Messages List */}
-                            <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1 flex-1">
-                                {liveMessages.map((m) => (
-                                    <div
-                                        key={m.public_id}
-                                        className="rounded-[12px] border p-3 text-sm"
-                                        style={{ borderColor: 'var(--cp-border)' }}
-                                    >
-                                        <div className="flex items-center justify-between text-xs cp-text-muted mb-1">
-                                            <span className="font-medium">@{m.sender_username}</span>
+                                {/* Active or Ringing 1:1 Call Banner / Stage */}
+                                {activeCall && (
+                                    <div className="cp-card p-4 space-y-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 text-xs font-medium">
+                                                <PhoneCall className="h-4 w-4" strokeWidth={1.5} style={{ color: 'var(--cp-primary)' }} />
+                                                <span className="cp-mono">
+                                                    {activeCall.call_type.toUpperCase()} CALL · {activeCall.status.toUpperCase()}
+                                                </span>
+                                            </div>
                                             <div className="flex items-center gap-2">
-                                                <span>{m.delivery_status}</span>
+                                                {activeCall.status === 'ringing' && activeCall.is_callee && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.post(`/calls/${activeCall.public_id}/accept`)}
+                                                            className="cp-btn-accent rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                                                        >
+                                                            Accept
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.post(`/calls/${activeCall.public_id}/decline`)}
+                                                            className="cp-btn-secondary rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                                                        >
+                                                            Decline
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {activeCall.status === 'active' && activeCall.call_type === 'audio' && !activeCall.video_upgrade_pending && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/request`)}
+                                                        className="cp-btn-secondary rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                                                    >
+                                                        Request video
+                                                    </button>
+                                                )}
+                                                {activeCall.video_upgrade_requested_by_other && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/respond`, { accept: true })}
+                                                            className="cp-btn-accent rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                                                        >
+                                                            Accept video
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => router.post(`/calls/${activeCall.public_id}/video-upgrade/respond`, { accept: false })}
+                                                            className="cp-btn-secondary rounded-[8px] px-3 py-1.5 text-xs font-medium"
+                                                        >
+                                                            Keep audio
+                                                        </button>
+                                                    </>
+                                                )}
                                                 <button
                                                     type="button"
-                                                    title="Report message"
-                                                    onClick={() =>
-                                                        router.post('/reports', {
-                                                            target_type: 'message',
-                                                            target_public_id: m.public_id,
-                                                            reason_code: 'harassment',
-                                                            details: 'Reported from DM thread',
-                                                        })
-                                                    }
-                                                    className="inline-flex items-center hover:opacity-80"
+                                                    onClick={() => router.post(`/calls/${activeCall.public_id}/end`)}
+                                                    className="cp-btn-destructive inline-flex items-center gap-1 rounded-[8px] px-3 py-1.5 text-xs font-medium"
                                                 >
-                                                    <Flag className="h-3 w-3" />
+                                                    <PhoneOff className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                                    <span>End call</span>
                                                 </button>
                                             </div>
                                         </div>
-                                        {m.is_locked && !m.is_unlocked ? (
-                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                                <div className="flex items-center gap-2 text-xs font-medium">
-                                                    <Lock className="h-4 w-4" style={{ color: 'var(--cp-primary)' }} />
-                                                    <span>
-                                                        Locked creator message — $
-                                                        {((m.unlock_price_minor ?? 0) / 100).toFixed(2)}
-                                                    </span>
+                                        {activeCall.status === 'active' && activeCall.rtc && (
+                                            <AgoraLiveStage
+                                                appId={activeCall.rtc.app_id}
+                                                channelName={activeCall.rtc.channel_name}
+                                                rtcToken={activeCall.rtc.rtc_token}
+                                                uid={activeCall.rtc.uid}
+                                                role="publisher"
+                                                audioOnly={activeCall.call_type === 'audio'}
+                                                title={`1:1 ${activeCall.call_type.toUpperCase()} Call`}
+                                                onRenewToken={async () => {
+                                                    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+                                                    const res = await fetch(`/calls/${activeCall.public_id}/token`, {
+                                                        method: 'POST',
+                                                        headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                                                    });
+                                                    const data = await res.json();
+                                                    return data?.rtc?.rtc_token ?? null;
+                                                }}
+                                                onLeave={() => router.post(`/calls/${activeCall.public_id}/end`)}
+                                            />
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Messages List */}
+                                <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1 flex-1">
+                                    {liveMessages.map((m) => {
+                                        const isMine = m.sender_username === auth.user?.username;
+                                        return (
+                                            <div
+                                                key={m.public_id}
+                                                className={`cp-card-subtle p-3.5 text-sm ${isMine ? 'ml-6' : 'mr-6'}`}
+                                            >
+                                                <div className="flex items-center justify-between text-xs cp-text-muted mb-1.5">
+                                                    <span className="cp-mono font-medium">@{m.sender_username}</span>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="cp-mono text-[11px]">{m.delivery_status}</span>
+                                                        <button
+                                                            type="button"
+                                                            title="Report message"
+                                                            onClick={() =>
+                                                                router.post('/reports', {
+                                                                    target_type: 'message',
+                                                                    target_public_id: m.public_id,
+                                                                    reason_code: 'harassment',
+                                                                    details: 'Reported from DM thread',
+                                                                })
+                                                            }
+                                                            className="inline-flex items-center hover:opacity-80"
+                                                        >
+                                                            <Flag className="h-3 w-3" strokeWidth={1.5} />
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => unlockMessage(m.public_id)}
-                                                    className="cp-btn-primary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium"
-                                                >
-                                                    <Unlock className="h-3.5 w-3.5" />
-                                                    <span>
-                                                        Unlock for ${((m.unlock_price_minor ?? 0) / 100).toFixed(2)}
-                                                    </span>
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <div className="space-y-2">
-                                                {m.body && <p>{m.body}</p>}
-                                                {m.attachments && m.attachments.length > 0 && (
-                                                    <div className="grid gap-2 sm:grid-cols-2">
-                                                        {m.attachments.map((att) =>
-                                                            att.media_kind === 'video' ? (
-                                                                <video
-                                                                    key={att.media_public_id}
-                                                                    src={att.playback_url}
-                                                                    controls
-                                                                    className="max-h-48 rounded-[8px] border"
-                                                                />
-                                                            ) : (
-                                                                <img
-                                                                    key={att.media_public_id}
-                                                                    src={att.playback_url}
-                                                                    alt="DM attachment"
-                                                                    className="max-h-48 rounded-[8px] border object-cover"
-                                                                />
-                                                            ),
+                                                {m.is_locked && !m.is_unlocked ? (
+                                                    <div className="cp-locked-stage p-3.5 flex flex-wrap items-center justify-between gap-3 mt-1">
+                                                        <div className="flex items-center gap-2.5 text-xs font-medium">
+                                                            <div className="flex h-8 w-8 items-center justify-center rounded-[8px] cp-badge-primary">
+                                                                <Lock className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                                            </div>
+                                                            <div>
+                                                                <p>Locked creator message</p>
+                                                                <p className="cp-mono text-[11px] cp-text-muted">
+                                                                    ${((m.unlock_price_minor ?? 0) / 100).toFixed(2)} one-time unlock
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => unlockMessage(m.public_id)}
+                                                            className="cp-btn-accent inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-medium"
+                                                        >
+                                                            <Unlock className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                                            <span>
+                                                                Unlock ${((m.unlock_price_minor ?? 0) / 100).toFixed(2)}
+                                                            </span>
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="space-y-2">
+                                                        {m.body && <p className="leading-relaxed">{m.body}</p>}
+                                                        {m.attachments && m.attachments.length > 0 && (
+                                                            <div className="grid gap-2 sm:grid-cols-2">
+                                                                {m.attachments.map((att) =>
+                                                                    att.media_kind === 'video' ? (
+                                                                        <video
+                                                                            key={att.media_public_id}
+                                                                            src={att.playback_url}
+                                                                            controls
+                                                                            className="max-h-48 rounded-[10px] border"
+                                                                        />
+                                                                    ) : (
+                                                                        <img
+                                                                            key={att.media_public_id}
+                                                                            src={att.playback_url}
+                                                                            alt="DM attachment"
+                                                                            className="max-h-48 rounded-[10px] border object-cover"
+                                                                        />
+                                                                    ),
+                                                                )}
+                                                            </div>
                                                         )}
                                                     </div>
                                                 )}
                                             </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
+                                        );
+                                    })}
+                                </div>
 
-                            {/* Composer (Supports Standard, Mode A Creator Lock, and Mode B Fan Pay-to-Send) */}
-                            <form onSubmit={submit} className="space-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--cp-border)' }}>
-                                {isCreatorInActiveThread && (
-                                    <div className="flex flex-wrap items-center gap-3 text-xs">
-                                        <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+                                {/* Composer (Supports Standard, Mode A Creator Lock, and Mode B Fan Pay-to-Send) */}
+                                <form onSubmit={submit} className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--cp-border)' }}>
+                                    {isCreatorInActiveThread && (
+                                        <div className="flex flex-wrap items-center gap-3 text-xs">
+                                            <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={lockReply}
+                                                    onChange={(e) => setLockReply(e.target.checked)}
+                                                />
+                                                <span>Lock message (Mode A paid unlock)</span>
+                                            </label>
+                                            {lockReply && (
+                                                <div className="inline-flex items-center gap-1.5">
+                                                    <span className="cp-text-muted">Price ($ USD):</span>
+                                                    <input
+                                                        type="number"
+                                                        step="0.01"
+                                                        min="1.00"
+                                                        value={unlockPriceDollars}
+                                                        onChange={(e) => setUnlockPriceDollars(e.target.value)}
+                                                        className="cp-input cp-mono w-24 py-1 text-xs min-h-[34px]"
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {requiresPaidSend && !isCreatorInActiveThread && (
+                                        <label className="cp-card-subtle flex items-start gap-2 p-2.5 text-xs cursor-pointer">
                                             <input
                                                 type="checkbox"
-                                                checked={lockReply}
-                                                onChange={(e) => setLockReply(e.target.checked)}
+                                                className="mt-0.5"
+                                                checked={form.data.non_guaranteed_reply_acknowledged}
+                                                onChange={(e) => form.setData('non_guaranteed_reply_acknowledged', e.target.checked)}
+                                                required
                                             />
-                                            <span>Lock message (Mode A paid unlock)</span>
+                                            <span>
+                                                <strong>Pay-to-send (${((paidSendPriceMinor ?? 0) / 100).toFixed(2)}):</strong> I
+                                                understand paying delivers my message to this creator and does not guarantee a reply.
+                                            </span>
                                         </label>
-                                        {lockReply && (
-                                            <div className="inline-flex items-center gap-1.5">
-                                                <span className="cp-text-muted">Price ($ USD):</span>
-                                                <input
-                                                    type="number"
-                                                    step="0.01"
-                                                    min="1.00"
-                                                    value={unlockPriceDollars}
-                                                    onChange={(e) => setUnlockPriceDollars(e.target.value)}
-                                                    className="cp-input w-24 py-1 text-xs"
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
+                                    )}
 
-                                {requiresPaidSend && !isCreatorInActiveThread && (
-                                    <label className="flex items-start gap-2 rounded-[10px] border p-2.5 text-xs cursor-pointer" style={{ borderColor: 'var(--cp-border)' }}>
+                                    {otherTyping && (
+                                        <p className="text-xs cp-text-muted">@{otherTyping} is typing…</p>
+                                    )}
+
+                                    {pendingMediaIds.length > 0 && (
+                                        <p className="cp-mono text-xs" style={{ color: 'var(--cp-link)' }}>
+                                            {pendingMediaIds.length} attachment(s) ready to send
+                                        </p>
+                                    )}
+
+                                    <div className="flex gap-2 items-center">
+                                        <label className="cp-btn-secondary inline-flex h-11 cursor-pointer items-center justify-center rounded-[10px] px-3.5 text-xs font-medium">
+                                            <Paperclip className="h-4 w-4" strokeWidth={1.5} />
+                                            <input
+                                                type="file"
+                                                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                                                className="hidden"
+                                                disabled={uploadingMedia}
+                                                onChange={(e) => {
+                                                    const f = e.target.files?.[0];
+                                                    if (f) void uploadAttachment(f);
+                                                }}
+                                            />
+                                        </label>
                                         <input
-                                            type="checkbox"
-                                            className="mt-0.5"
-                                            checked={form.data.non_guaranteed_reply_acknowledged}
-                                            onChange={(e) => form.setData('non_guaranteed_reply_acknowledged', e.target.checked)}
-                                            required
-                                        />
-                                        <span>
-                                            <strong>Pay-to-send (${((paidSendPriceMinor ?? 0) / 100).toFixed(2)}):</strong> I
-                                            understand paying delivers my message to this creator and does not guarantee a reply.
-                                        </span>
-                                    </label>
-                                )}
-
-                                {otherTyping && (
-                                    <p className="text-xs cp-text-muted italic">@{otherTyping} is typing…</p>
-                                )}
-
-                                {pendingMediaIds.length > 0 && (
-                                    <p className="text-xs" style={{ color: 'var(--cp-primary)' }}>
-                                        {pendingMediaIds.length} attachment(s) ready to send.
-                                    </p>
-                                )}
-
-                                <div className="flex gap-2 items-center">
-                                    <label className="cp-btn-secondary inline-flex h-10 cursor-pointer items-center justify-center rounded-[10px] px-3 text-xs font-medium">
-                                        <Paperclip className="h-4 w-4" />
-                                        <input
-                                            type="file"
-                                            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
-                                            className="hidden"
-                                            disabled={uploadingMedia}
+                                            type="text"
+                                            value={form.data.body}
                                             onChange={(e) => {
-                                                const f = e.target.files?.[0];
-                                                if (f) void uploadAttachment(f);
+                                                form.setData('body', e.target.value);
+                                                emitTyping();
                                             }}
+                                            placeholder={
+                                                requiresPaidSend && !isCreatorInActiveThread
+                                                    ? 'Write a paid message'
+                                                    : 'Write a message'
+                                            }
+                                            className="cp-input flex-1 text-sm"
                                         />
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={form.data.body}
-                                        onChange={(e) => {
-                                            form.setData('body', e.target.value);
-                                            emitTyping();
-                                        }}
-                                        placeholder={
-                                            requiresPaidSend && !isCreatorInActiveThread
-                                                ? 'Write a paid message...'
-                                                : 'Write a message...'
-                                        }
-                                        className="cp-input flex-1 text-sm"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={form.processing}
-                                        className="cp-btn-primary inline-flex items-center gap-1.5 rounded-[10px] px-4 text-sm font-medium"
-                                    >
-                                        <Send className="h-4 w-4" />
-                                        <span>
-                                            {requiresPaidSend && !isCreatorInActiveThread
-                                                ? `Pay $${((paidSendPriceMinor ?? 0) / 100).toFixed(2)} & Send`
-                                                : lockReply && isCreatorInActiveThread
-                                                  ? `Send Locked ($${unlockPriceDollars})`
-                                                  : 'Send'}
-                                        </span>
-                                    </button>
-                                </div>
-                            </form>
-                        </>
-                    )}
-                </section>
+                                        <button
+                                            type="submit"
+                                            disabled={form.processing}
+                                            className="cp-btn-primary inline-flex h-11 items-center gap-1.5 rounded-[10px] px-4 text-sm font-medium"
+                                        >
+                                            <Send className="h-4 w-4" strokeWidth={1.5} />
+                                            <span>
+                                                {requiresPaidSend && !isCreatorInActiveThread
+                                                    ? `Pay $${((paidSendPriceMinor ?? 0) / 100).toFixed(2)} & send`
+                                                    : lockReply && isCreatorInActiveThread
+                                                      ? `Send locked ($${unlockPriceDollars})`
+                                                      : 'Send'}
+                                            </span>
+                                        </button>
+                                    </div>
+                                </form>
+                            </>
+                        )}
+                    </section>
+                </div>
             </div>
         </WorkspaceLayout>
     );

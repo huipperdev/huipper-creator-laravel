@@ -163,66 +163,71 @@ export default function Studio({
     return (
         <WorkspaceLayout title="Creator Studio">
             <div className="space-y-6">
-                <section className="cp-card p-5 flex flex-wrap items-center justify-between gap-4">
+                <section className="cp-glass-panel p-6 flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <p className="text-xs cp-text-muted">@{profile.username}</p>
-                        <h2 className="text-lg font-bold">
-                            {profile.followers_count} Followers • {profile.posts_count} Published Posts
+                        <h2 className="cp-display text-2xl sm:text-3xl leading-tight mt-0.5">
+                            {profile.followers_count} Followers &middot; {profile.posts_count} Published Posts
                         </h2>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                         <Link
                             href={`/c/${profile.username}`}
                             className="cp-btn-secondary inline-flex min-h-[40px] items-center rounded-[10px] px-3.5 text-xs font-semibold"
                         >
                             View Public Profile
                         </Link>
-                        <Button
-                            variant={tab === 'compose' ? 'primary' : 'secondary'}
-                            onClick={() => setTab('compose')}
+                        <div
+                            className="inline-flex flex-wrap gap-1 rounded-[12px] border p-1"
+                            style={{ borderColor: 'var(--cp-border)', backgroundColor: 'var(--cp-surface)' }}
                         >
-                            Posts & Media
-                        </Button>
-                        <Button
-                            variant={tab === 'stories' ? 'primary' : 'secondary'}
-                            onClick={() => setTab('stories')}
-                        >
-                            24h Stories & Archive
-                        </Button>
-                        <Button
-                            variant={tab === 'profile' ? 'primary' : 'secondary'}
-                            onClick={() => setTab('profile')}
-                        >
-                            Profile Editor
-                        </Button>
+                            <Button
+                                variant={tab === 'compose' ? 'primary' : 'secondary'}
+                                onClick={() => setTab('compose')}
+                            >
+                                Posts &amp; media
+                            </Button>
+                            <Button
+                                variant={tab === 'stories' ? 'primary' : 'secondary'}
+                                onClick={() => setTab('stories')}
+                            >
+                                24h stories &amp; archive
+                            </Button>
+                            <Button
+                                variant={tab === 'profile' ? 'primary' : 'secondary'}
+                                onClick={() => setTab('profile')}
+                            >
+                                Profile editor
+                            </Button>
+                        </div>
                     </div>
                 </section>
 
                 {cohortAnalytics && (
-                    <section className="cp-card cp-density-pad space-y-3">
+                    <section className="cp-glass-panel cp-density-pad space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                                <p className="cp-mono text-[11px] cp-text-muted">CREATOR ANALYTICS PRO</p>
-                                <h3 className="text-sm font-semibold">30-Day Retention & Subscriber Health</h3>
+                                <p className="text-xs cp-text-muted">Creator cohort analytics</p>
+                                <h3 className="cp-display text-xl">30-Day Retention &amp; Subscriber Health</h3>
                             </div>
                             <StatusChip label={`${cohortAnalytics.retention_rate_percent}% Retention`} tone="success" />
                         </div>
                         <div className="grid gap-3 sm:grid-cols-4 text-sm">
-                            <div className="cp-card-subtle p-3.5">
+                            <div className="cp-card-subtle p-4">
                                 <p className="text-xs cp-text-muted">Active Subscribers</p>
-                                <p className="cp-mono text-lg font-medium mt-0.5">{cohortAnalytics.active_subscribers}</p>
+                                <p className="cp-mono text-xl font-medium mt-1">{cohortAnalytics.active_subscribers}</p>
                             </div>
-                            <div className="cp-card-subtle p-3.5">
+                            <div className="cp-card-subtle p-4">
                                 <p className="text-xs cp-text-muted">New (30d)</p>
-                                <p className="cp-mono text-lg font-medium mt-0.5">{cohortAnalytics.new_subscribers_30d}</p>
+                                <p className="cp-mono text-xl font-medium mt-1">{cohortAnalytics.new_subscribers_30d}</p>
                             </div>
-                            <div className="cp-card-subtle p-3.5">
+                            <div className="cp-card-subtle p-4">
                                 <p className="text-xs cp-text-muted">Canceling</p>
-                                <p className="cp-mono text-lg font-medium mt-0.5">{cohortAnalytics.canceling_at_period_end}</p>
+                                <p className="cp-mono text-xl font-medium mt-1">{cohortAnalytics.canceling_at_period_end}</p>
                             </div>
-                            <div className="cp-card-subtle p-3.5">
+                            <div className="cp-card-subtle p-4" style={{ borderColor: 'var(--cp-primary)' }}>
                                 <p className="text-xs cp-text-muted">30d Gross Sales</p>
-                                <p className="cp-mono text-lg font-medium mt-0.5">{cohortAnalytics.gross_revenue_30d_formatted}</p>
+                                <p className="cp-mono text-xl font-medium mt-1">{cohortAnalytics.gross_revenue_30d_formatted}</p>
                             </div>
                         </div>
                     </section>

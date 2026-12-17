@@ -76,17 +76,17 @@ export default function Earnings({
     return (
         <WorkspaceLayout title="Creator Earnings, Plans & Payouts">
             <div className="space-y-6">
-                <section className="cp-card p-6 space-y-4">
+                <section className="cp-glass-panel p-6 space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h2 className="text-base font-medium">Ledger Receivables ({summary.currency})</h2>
-                            <p className="text-xs cp-text-muted">
+                            <h2 className="cp-display text-2xl">Ledger Receivables ({summary.currency})</h2>
+                            <p className="text-xs cp-text-muted mt-1">
                                 Creator balances are settled receivables (not a consumer wallet). Pending earnings move to Available after the settlement hold.
                             </p>
                         </div>
                         <a
                             href="/studio/earnings/statement.csv"
-                            className="cp-btn-secondary inline-flex min-h-[36px] items-center gap-2 rounded-[8px] px-3.5 text-xs font-medium"
+                            className="cp-btn-secondary inline-flex min-h-[38px] items-center gap-2 rounded-[10px] px-4 text-xs font-semibold"
                         >
                             <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                             <span>Download CSV Statement</span>
@@ -94,7 +94,7 @@ export default function Earnings({
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-                        <div className="cp-card-subtle p-4">
+                        <div className="cp-card-subtle p-4" style={{ borderColor: 'var(--cp-primary)' }}>
                             <p className="text-xs cp-text-muted">Available for Payout</p>
                             <p className="cp-mono text-xl font-medium mt-1">{summary.available_balance.formatted}</p>
                         </div>
@@ -120,7 +120,7 @@ export default function Earnings({
                     }}
                     className="cp-card p-6 space-y-4"
                 >
-                    <h2 className="text-base font-bold">Weekly & Monthly Subscription Pricing (Immutable Versions)</h2>
+                    <h2 className="cp-display text-xl">Weekly &amp; Monthly Subscription Pricing (Immutable Versions)</h2>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <FormField
                             id="weekly_minor"
@@ -178,14 +178,14 @@ export default function Earnings({
                         }}
                         className="cp-card p-6 space-y-4"
                     >
-                        <h2 className="text-base font-bold">Payout Onboarding & Destination (Step-Up Required)</h2>
+                        <h2 className="cp-display text-xl">Payout Onboarding &amp; Destination (Step-Up Required)</h2>
                         {destinations.length > 0 && (
                             <p className="text-xs cp-text-muted">
                                 Active destination: <strong>{destinations[0].masked_label}</strong> (
                                 {destinations[0].verification_status})
                             </p>
                         )}
-                        <div className="rounded-[12px] border p-3 space-y-3" style={{ borderColor: 'var(--cp-border)' }}>
+                        <div className="cp-card-subtle p-4 space-y-3">
                             <p className="text-xs font-semibold">Stripe Connect Express Onboarding</p>
                             <div className="flex flex-wrap items-end gap-2">
                                 <FormField id="connect_country" label="Country (ISO-2)">
@@ -236,7 +236,7 @@ export default function Earnings({
                         }}
                         className="cp-card p-6 space-y-4"
                     >
-                        <h2 className="text-base font-bold">Request Withdrawal</h2>
+                        <h2 className="cp-display text-xl">Request Withdrawal</h2>
                         <FormField
                             id="wd_minor"
                             label="Amount to withdraw (minor cents)"
@@ -264,14 +264,14 @@ export default function Earnings({
                 </div>
 
                 {payoutHistory.length > 0 && (
-                    <section className="cp-card p-6 space-y-3">
-                        <h2 className="text-base font-bold">Withdrawal History</h2>
-                        <div className="divide-y text-sm">
+                    <section className="cp-glass-panel p-6 space-y-3">
+                        <h2 className="cp-display text-xl">Withdrawal History</h2>
+                        <div className="space-y-2.5 text-sm">
                             {payoutHistory.map((p) => (
-                                <div key={p.public_id} className="py-3 flex items-center justify-between">
+                                <div key={p.public_id} className="cp-card-subtle px-4 py-3 flex items-center justify-between gap-3">
                                     <div>
                                         <p className="font-semibold">
-                                            {p.amount_formatted} → {p.masked_destination ?? 'Destination'}
+                                            {p.amount_formatted} &rarr; {p.masked_destination ?? 'Destination'}
                                         </p>
                                         <p className="text-xs cp-text-muted">{p.review_reason ?? p.requested_at_utc}</p>
                                     </div>

@@ -81,7 +81,7 @@ export function AdminLayout({ title, children }: { title: string; children: Reac
     return (
         <BrandThemeProvider branding={branding} initialPreference={user?.theme_preference ?? 'system'}>
             <Head title={`${title} — Admin — ${branding.app_name}`} />
-            <div className="min-h-screen flex flex-col lg:flex-row cp-surface">
+            <div className="min-h-screen flex flex-col lg:flex-row cp-ambient-stage">
                 <aside
                     className="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r px-4 py-4 lg:py-5 flex flex-col justify-between gap-4"
                     style={{ backgroundColor: 'var(--cp-surface-elevated)', borderColor: 'var(--cp-border)' }}
@@ -185,11 +185,11 @@ export function AdminLayout({ title, children }: { title: string; children: Reac
 
                 <div className="flex-1 flex flex-col min-w-0">
                     <header
-                        className="flex flex-wrap items-center justify-between gap-3 border-b px-6 py-3.5"
-                        style={{ backgroundColor: 'var(--cp-surface-elevated)', borderColor: 'var(--cp-border)' }}
+                        className="cp-header-glass sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b px-6 py-3.5"
+                        style={{ borderColor: 'var(--cp-border)' }}
                     >
                         <div>
-                            <h1 className="text-lg font-medium tracking-tight">{title}</h1>
+                            <h1 className="cp-display text-2xl">{title}</h1>
                             <p className="text-xs cp-text-muted">
                                 Privileged changes record actor, timestamp, mandatory reason, and redacted audit state.
                             </p>
@@ -251,9 +251,9 @@ function StepUpAdminControl({ stepUpActive, mfaEnabled }: { stepUpActive: boolea
                                 },
                             });
                         }}
-                        className="cp-card w-full max-w-md p-6 space-y-4 text-sm"
+                        className="cp-glass-panel w-full max-w-md p-6 space-y-4 text-sm"
                     >
-                        <h3 className="text-base font-medium">Admin Step-Up Reauthentication</h3>
+                        <h3 className="cp-display text-xl">Admin Step-Up Reauthentication</h3>
                         <p className="text-xs cp-text-muted">
                             Confirm your current password{mfaEnabled ? ' and 6-digit TOTP code' : ''} to unlock sensitive
                             finance, key rotation, and permission actions for 15 minutes.

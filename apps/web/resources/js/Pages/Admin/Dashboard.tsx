@@ -52,15 +52,21 @@ export default function Dashboard({ metrics }: { metrics: DashboardMetrics }) {
     return (
         <AdminLayout title="Operational Dashboard">
             <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs cp-text-muted">
-                    <span className="cp-mono">Baseline currency: {metrics.currency}</span>
-                    <span className="cp-mono">UTC refreshed: {metrics.freshness_utc}</span>
-                </div>
+                <section className="cp-glass-panel p-5 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p className="text-xs cp-text-muted">Platform telemetry &amp; queues</p>
+                        <h2 className="cp-display text-2xl mt-0.5">Live Operations Overview</h2>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs cp-text-muted">
+                        <span className="cp-mono">Baseline currency: {metrics.currency}</span>
+                        <span className="cp-mono">UTC refreshed: {metrics.freshness_utc}</span>
+                    </div>
+                </section>
 
                 <div className="grid gap-4 lg:grid-cols-12">
                     <Link
                         href="/admin/users"
-                        className="cp-card p-5 lg:col-span-6 flex flex-col justify-between gap-5 hover:opacity-95"
+                        className="cp-bento-tile p-5 lg:col-span-6 flex flex-col justify-between gap-5"
                     >
                         <div className="flex items-center justify-between">
                             <span className="inline-flex items-center gap-2 text-xs font-medium cp-text-muted">
@@ -81,7 +87,7 @@ export default function Dashboard({ metrics }: { metrics: DashboardMetrics }) {
 
                     <Link
                         href="/admin/creators"
-                        className="cp-card p-5 lg:col-span-6 flex flex-col justify-between gap-5 hover:opacity-95"
+                        className="cp-bento-tile p-5 lg:col-span-6 flex flex-col justify-between gap-5"
                     >
                         <div className="flex items-center justify-between">
                             <span className="inline-flex items-center gap-2 text-xs font-medium cp-text-muted">
@@ -113,7 +119,7 @@ export default function Dashboard({ metrics }: { metrics: DashboardMetrics }) {
                             <Link
                                 key={card.label}
                                 href={card.href}
-                                className="cp-card p-4 flex flex-col justify-between gap-3 hover:opacity-95"
+                                className="cp-card cp-card-interactive p-4 flex flex-col justify-between gap-3"
                             >
                                 <div className="flex items-center justify-between gap-2">
                                     <Icon
