@@ -26,9 +26,9 @@ export default function ResetPassword({
 
     return (
         <PublicLayout title="Choose New Password">
-            <div className="mx-auto max-w-md cp-card p-6 sm:p-8 space-y-6">
+            <div className="mx-auto max-w-md cp-glass-panel p-6 sm:p-8 space-y-6">
                 <div>
-                    <h1 className="text-2xl font-bold">Choose a new password</h1>
+                    <h1 className="cp-display text-3xl">Choose a new password</h1>
                     <p className="text-sm cp-text-muted mt-1">
                         Resetting your password revokes all existing active web and mobile sessions for your protection.
                     </p>

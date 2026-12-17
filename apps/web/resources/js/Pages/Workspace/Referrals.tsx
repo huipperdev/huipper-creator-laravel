@@ -44,10 +44,10 @@ export default function Referrals({
 
     return (
         <WorkspaceLayout title="Referrals">
-            <section className="cp-card p-5 space-y-3">
+            <section className="cp-glass-panel p-6 space-y-3">
                 <div className="flex items-center gap-2">
                     <Gift className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                    <h2 className="text-base font-semibold">{program.name}</h2>
+                    <h2 className="cp-display text-2xl">{program.name}</h2>
                 </div>
                 <p className="text-sm cp-text-muted">
                     Share your personal referral code. When an invitee completes a qualifying purchase within{' '}
@@ -55,10 +55,7 @@ export default function Referrals({
                     rewards are automatically applied to your next subscription period.
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
-                    <div
-                        className="flex-1 rounded-[12px] border px-4 py-3 font-mono text-lg font-bold tracking-wider"
-                        style={{ borderColor: 'var(--cp-border)' }}
-                    >
+                    <div className="cp-card-subtle flex-1 px-4 py-3 font-mono text-lg font-bold tracking-wider">
                         {referralCode}
                     </div>
                     <Button type="button" variant="secondary" onClick={copyLink}>
@@ -69,7 +66,7 @@ export default function Referrals({
             </section>
 
             <section className="cp-card p-5 space-y-3">
-                <h3 className="text-sm font-semibold">Have an Invite Code? Claim Referral</h3>
+                <h3 className="cp-display text-lg">Have an Invite Code? Claim Referral</h3>
                 <form
                     onSubmit={(e) => {
                         e.preventDefault();
@@ -97,8 +94,8 @@ export default function Referrals({
             </section>
 
             <div className="grid gap-4 md:grid-cols-2">
-                <section className="cp-card p-4 space-y-2">
-                    <h3 className="text-sm font-semibold">Attributions ({attributions.length})</h3>
+                <section className="cp-card p-5 space-y-2">
+                    <h3 className="cp-display text-lg">Attributions ({attributions.length})</h3>
                     {attributions.length === 0 ? (
                         <p className="text-xs cp-text-muted">No attributed invitees yet.</p>
                     ) : (
@@ -115,8 +112,8 @@ export default function Referrals({
                     )}
                 </section>
 
-                <section className="cp-card p-4 space-y-2">
-                    <h3 className="text-sm font-semibold">Rewards ({rewards.length})</h3>
+                <section className="cp-card p-5 space-y-2">
+                    <h3 className="cp-display text-lg">Rewards ({rewards.length})</h3>
                     {rewards.length === 0 ? (
                         <p className="text-xs cp-text-muted">No rewards unlocked yet.</p>
                     ) : (

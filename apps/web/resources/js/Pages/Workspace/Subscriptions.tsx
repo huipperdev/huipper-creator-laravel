@@ -35,9 +35,9 @@ export default function Subscriptions({
     return (
         <WorkspaceLayout title="Subscriptions & Purchase Receipts">
             <div className="space-y-6">
-                <section className="cp-card p-6 space-y-4">
+                <section className="cp-glass-panel p-6 space-y-4">
                     <div>
-                        <h2 className="text-lg font-bold">Active & Past Creator Subscriptions</h2>
+                        <h2 className="cp-display text-2xl">Active &amp; Past Creator Subscriptions</h2>
                         <p className="text-xs cp-text-muted">
                             Canceling stops future renewals while preserving access through your paid-through date. Following remains separate from subscribing.
                         </p>
@@ -81,8 +81,8 @@ export default function Subscriptions({
                     )}
                 </section>
 
-                <section className="cp-card p-6 space-y-4">
-                    <h2 className="text-lg font-bold">Order History & Receipts</h2>
+                <section className="cp-glass-panel p-6 space-y-4">
+                    <h2 className="cp-display text-2xl">Order History &amp; Receipts</h2>
                     {orders.length === 0 ? (
                         <p className="text-sm cp-text-muted">No orders recorded yet.</p>
                     ) : (

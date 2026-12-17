@@ -76,9 +76,9 @@ export default function CreatorApply({
         <WorkspaceLayout title="Apply to Become a Creator">
             <div className="space-y-6">
                 {latestApplication && (
-                    <section className="cp-card p-5 space-y-2">
+                    <section className="cp-glass-panel p-5 space-y-2">
                         <div className="flex items-center justify-between">
-                            <h2 className="font-bold">Application Status</h2>
+                            <h2 className="cp-display text-xl">Application Status</h2>
                             <StatusChip
                                 label={latestApplication.status}
                                 tone={
@@ -106,9 +106,9 @@ export default function CreatorApply({
                             e.preventDefault();
                             form.post('/creator/apply');
                         }}
-                        className="cp-card p-6 space-y-4"
+                        className="cp-glass-panel p-6 space-y-4"
                     >
-                        <h2 className="text-lg font-bold">Creator Onboarding Details</h2>
+                        <h2 className="cp-display text-2xl">Creator Onboarding Details</h2>
                         <p className="text-xs cp-text-muted">
                             Mainstream content baseline applies. Approving your creator profile preserves your existing fan purchases and conversations.
                         </p>
@@ -215,7 +215,7 @@ export default function CreatorApply({
                             {kycStatus && <p className="text-xs mt-1" style={{ color: 'var(--cp-primary)' }}>{kycStatus}</p>}
                         </FormField>
 
-                        <div className="space-y-2 rounded-[12px] border p-4 text-sm">
+                        <div className="cp-card-subtle space-y-2 p-4 text-sm">
                             <label className="flex items-start gap-2.5 cursor-pointer">
                                 <input
                                     type="checkbox"

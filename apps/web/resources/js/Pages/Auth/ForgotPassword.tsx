@@ -17,9 +17,9 @@ export default function ForgotPassword() {
 
     return (
         <PublicLayout title="Reset Password">
-            <div className="mx-auto max-w-md cp-card p-6 sm:p-8 space-y-6">
+            <div className="mx-auto max-w-md cp-glass-panel p-6 sm:p-8 space-y-6">
                 <div>
-                    <h1 className="text-2xl font-bold">Account recovery</h1>
+                    <h1 className="cp-display text-3xl">Account recovery</h1>
                     <p className="text-sm cp-text-muted mt-1">
                         Enter your email address. If an eligible account exists, we will send a one-use expiring reset link.
                     </p>

@@ -188,14 +188,14 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
 
                 <div className="flex-1 flex flex-col pb-20 md:pb-0 min-w-0">
                     <header
-                        className="flex h-14 items-center justify-between border-b px-4 md:px-8"
-                        style={{ backgroundColor: 'var(--cp-surface-elevated)', borderColor: 'var(--cp-border)' }}
+                        className="cp-header-glass sticky top-0 z-20 flex h-14 items-center justify-between border-b px-4 md:px-8"
+                        style={{ borderColor: 'var(--cp-border)' }}
                     >
                         <div className="flex items-center gap-2.5 min-w-0">
                             <Link href="/" className="md:hidden shrink-0">
                                 <BrandMark size={20} />
                             </Link>
-                            <h1 className="text-base font-medium tracking-tight truncate">{title}</h1>
+                            <h1 className="cp-display text-xl truncate">{title}</h1>
                         </div>
                         <div className="flex items-center gap-3 text-xs cp-text-muted shrink-0">
                             {isApprovedCreator ? (
@@ -211,7 +211,7 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
                         {incomingCall && (
                             <div
                                 role="alert"
-                                className="cp-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+                                className="cp-glass-panel flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
                                 style={{ borderColor: 'var(--cp-primary)' }}
                             >
                                 <div className="flex items-center gap-2.5">
@@ -243,7 +243,7 @@ export function WorkspaceLayout({ title, children }: { title: string; children: 
                         {user && !user.email_verified && (
                             <div
                                 role="alert"
-                                className="cp-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+                                className="cp-glass-panel flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
                                 style={{ borderColor: 'var(--cp-warning)' }}
                             >
                                 <div className="flex items-start gap-3">

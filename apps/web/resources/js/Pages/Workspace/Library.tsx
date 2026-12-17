@@ -15,9 +15,9 @@ export default function Library({ bookmarks = [] }: { bookmarks?: SerializedPost
                     Bookmarking a locked post saves its preview here without granting paid access.
                 </p>
                 {bookmarks.length === 0 ? (
-                    <section className="cp-card p-10 text-center space-y-2">
+                    <section className="cp-glass-panel p-10 text-center space-y-2.5">
                         <Bookmark className="mx-auto h-8 w-8 cp-text-muted" />
-                        <p className="font-semibold">No saved posts yet</p>
+                        <h2 className="cp-display text-2xl">No saved posts yet</h2>
                         <p className="text-sm cp-text-muted">
                             Bookmark posts from your feed or creator profiles to revisit them later.
                         </p>

@@ -51,8 +51,8 @@ export default function PostDetail({
                 <PostCard post={post} isAuthenticated={isAuthenticated} />
 
                 {post.is_unlocked && post.comments_enabled && (
-                    <section className="cp-card p-6 space-y-5">
-                        <h2 className="text-base font-bold">Comments ({post.counts.comments})</h2>
+                    <section className="cp-glass-panel p-6 space-y-5">
+                        <h2 className="cp-display text-2xl">Comments ({post.counts.comments})</h2>
 
                         {isAuthenticated && (
                             <form onSubmit={submitComment} className="space-y-3">
@@ -89,7 +89,7 @@ export default function PostDetail({
 
                         <div className="space-y-4">
                             {comments.map((c) => (
-                                <div key={c.public_id} className="rounded-[12px] border p-4 space-y-2 text-sm">
+                                <div key={c.public_id} className="cp-card-subtle p-4 space-y-2 text-sm">
                                     <div className="flex items-center justify-between">
                                         <span className="font-semibold">@{c.author.username}</span>
                                         <div className="flex items-center gap-3 text-xs">

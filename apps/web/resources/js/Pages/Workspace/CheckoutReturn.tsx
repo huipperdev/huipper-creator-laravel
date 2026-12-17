@@ -36,7 +36,7 @@ export default function CheckoutReturn({
 
     return (
         <WorkspaceLayout title="Checkout Status">
-            <section className="cp-card mx-auto max-w-lg p-6 space-y-5 text-center">
+            <section className="cp-glass-panel mx-auto max-w-lg p-6 sm:p-8 space-y-5 text-center">
                 <div className="flex justify-center">
                     {isPaid ? (
                         <CheckCircle2 className="h-12 w-12" style={{ color: 'var(--cp-success)' }} />
@@ -47,8 +47,8 @@ export default function CheckoutReturn({
                     )}
                 </div>
 
-                <div className="space-y-1">
-                    <h2 className="text-xl font-bold">
+                <div className="space-y-1.5">
+                    <h2 className="cp-display text-2xl">
                         {isPaid
                             ? 'Payment verified & access unlocked'
                             : canceled
@@ -64,10 +64,7 @@ export default function CheckoutReturn({
                     </p>
                 </div>
 
-                <div
-                    className="rounded-[12px] border p-4 text-left text-xs space-y-1.5"
-                    style={{ borderColor: 'var(--cp-border)' }}
-                >
+                <div className="cp-card-subtle p-4 text-left text-xs space-y-1.5">
                     <div className="flex items-center justify-between">
                         <span className="cp-text-muted">Order ID</span>
                         <code className="font-mono">{order.public_id}</code>

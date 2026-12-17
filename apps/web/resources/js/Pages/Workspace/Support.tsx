@@ -88,10 +88,10 @@ export default function Support({
 
     return (
         <WorkspaceLayout title="Help, Support & Appeals">
-            <section className="cp-card p-5 space-y-3">
+            <section className="cp-glass-panel p-6 space-y-3">
                 <div className="flex items-center gap-2">
                     <LifeBuoy className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                    <h2 className="text-base font-semibold">Open a Support Ticket</h2>
+                    <h2 className="cp-display text-2xl">Open a Support Ticket</h2>
                 </div>
                 <form onSubmit={submit} className="space-y-3">
                     <div className="grid gap-3 md:grid-cols-3">
@@ -134,8 +134,8 @@ export default function Support({
                 </form>
             </section>
 
-            <section className="cp-card p-5 space-y-3">
-                <h3 className="text-sm font-semibold">Your Support Tickets ({tickets.length})</h3>
+            <section className="cp-card p-6 space-y-3">
+                <h3 className="cp-display text-xl">Your Support Tickets ({tickets.length})</h3>
                 {tickets.length === 0 ? (
                     <p className="text-xs cp-text-muted">No support tickets submitted yet.</p>
                 ) : (
@@ -147,8 +147,7 @@ export default function Support({
                             return (
                                 <div
                                     key={t.public_id}
-                                    className="rounded-[12px] border p-3.5 space-y-3"
-                                    style={{ borderColor: 'var(--cp-border)' }}
+                                    className="cp-card-subtle p-3.5 space-y-3"
                                 >
                                     <button
                                         type="button"
@@ -232,10 +231,10 @@ export default function Support({
             </section>
 
             {/* Moderation Appeals (PRD Section 22) */}
-            <section className="cp-card p-5 space-y-4">
+            <section className="cp-glass-panel p-6 space-y-4">
                 <div className="flex items-center gap-2">
                     <Gavel className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                    <h2 className="text-base font-semibold">Content Moderation Appeals</h2>
+                    <h2 className="cp-display text-2xl">Content Moderation Appeals</h2>
                 </div>
                 <p className="text-xs cp-text-muted">
                     If a post, story, or comment was quarantined or removed, you may submit a formal appeal for independent moderator review.

@@ -125,8 +125,8 @@ export default function Settings({
                     </section>
                 )}
 
-                <section className="cp-card p-6 space-y-4">
-                    <h2 className="text-lg font-bold">Profile & Display Preferences</h2>
+                <section className="cp-glass-panel p-6 space-y-4">
+                    <h2 className="cp-display text-2xl">Profile &amp; Display Preferences</h2>
                     <form onSubmit={submitPrefs} className="space-y-4">
                         <div className="grid gap-4 sm:grid-cols-2">
                             <FormField
@@ -184,7 +184,7 @@ export default function Settings({
                     <section className="cp-card p-6 space-y-4">
                         <div className="flex items-center gap-2">
                             <Lock className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                            <h2 className="text-lg font-bold">Change Password</h2>
+                            <h2 className="cp-display text-xl">Change Password</h2>
                         </div>
                         <form onSubmit={submitPassword} className="space-y-3">
                             <FormField
@@ -241,7 +241,7 @@ export default function Settings({
                     <section className="cp-card p-6 space-y-4">
                         <div className="flex items-center gap-2">
                             <Mail className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                            <h2 className="text-lg font-bold">Email Address</h2>
+                            <h2 className="cp-display text-xl">Email Address</h2>
                         </div>
                         <p className="text-xs cp-text-muted">
                             Current email: <strong>{user.email}</strong>
@@ -293,7 +293,7 @@ export default function Settings({
                 <section className="cp-card p-6 space-y-4">
                     <div className="flex items-center gap-2">
                         <Bell className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                        <h2 className="text-lg font-bold">Notification Preferences</h2>
+                        <h2 className="cp-display text-xl">Notification Preferences</h2>
                     </div>
                     <form onSubmit={submitNotifications} className="space-y-3">
                         <div className="grid gap-3 sm:grid-cols-2 text-sm">
@@ -328,7 +328,7 @@ export default function Settings({
                 <section className="cp-card p-6 space-y-4">
                     <div className="flex items-center gap-2">
                         <ShieldBan className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                        <h2 className="text-lg font-bold">Blocked & Muted Accounts</h2>
+                        <h2 className="cp-display text-xl">Blocked &amp; Muted Accounts</h2>
                     </div>
                     <div className="grid gap-4 md:grid-cols-2">
                         <div className="space-y-2">
@@ -381,11 +381,11 @@ export default function Settings({
                     </div>
                 </section>
 
-                <section className="cp-card p-6 space-y-4">
+                <section className="cp-glass-panel p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <ShieldCheck className="h-5 w-5" style={{ color: 'var(--cp-link)' }} />
-                            <h2 className="text-lg font-bold">Two-Factor & Step-Up Authentication</h2>
+                            <h2 className="cp-display text-2xl">Two-Factor &amp; Step-Up Authentication</h2>
                         </div>
                         <StatusChip
                             label={user.mfa_enabled ? 'Authenticator Active' : 'Not Configured'}
@@ -509,7 +509,7 @@ export default function Settings({
                 <section className="cp-card p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h2 className="text-lg font-bold">Connected Devices & Active Sessions</h2>
+                            <h2 className="cp-display text-xl">Connected Devices &amp; Active Sessions</h2>
                             <p className="text-xs cp-text-muted">
                                 Revoke individual mobile/web sessions or sign out everywhere.
                             </p>
@@ -561,7 +561,7 @@ export default function Settings({
                 <section className="cp-card p-6 space-y-3">
                     <div className="flex items-center gap-2">
                         <Download className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                        <h2 className="text-lg font-bold">Personal Data Export (GDPR Archive)</h2>
+                        <h2 className="cp-display text-xl">Personal Data Export (GDPR Archive)</h2>
                     </div>
                     <p className="text-sm cp-text-muted">
                         Download a complete machine-readable JSON copy of your profile, creator settings, posts, subscriptions, orders, devices, referrals, and support tickets.
@@ -580,7 +580,7 @@ export default function Settings({
                 <section className="cp-card p-6 space-y-4" style={{ borderColor: 'var(--cp-error)' }}>
                     <div className="flex items-center gap-2">
                         <Trash2 className="h-5 w-5" style={{ color: 'var(--cp-error)' }} />
-                        <h2 className="text-lg font-bold">Account Deletion</h2>
+                        <h2 className="cp-display text-xl">Account Deletion</h2>
                     </div>
                     <p className="text-sm cp-text-muted">
                         Requesting account deletion immediately hides your profile and revokes all signed-in sessions. Note: Deleting your account or uninstalling the mobile app does <strong>not</strong> automatically cancel external Apple App Store or Google Play subscriptions — cancel active store renewals in your device store settings first. Statutory financial ledger records are retained per accounting policy.

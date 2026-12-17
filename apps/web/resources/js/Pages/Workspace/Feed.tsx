@@ -66,7 +66,7 @@ export default function Feed({
             <div className="grid gap-6 lg:grid-cols-12 items-start">
                 <div className="lg:col-span-8 space-y-5">
                     {storyGroups.length > 0 && (
-                        <section aria-label="Active 24-hour creator stories" className="cp-card p-4">
+                        <section aria-label="Active 24-hour creator stories" className="cp-glass-panel p-4">
                             <div className="flex gap-4 overflow-x-auto pb-1">
                                 {storyGroups.map((group) => (
                                     <button
@@ -98,7 +98,7 @@ export default function Feed({
                         </section>
                     )}
 
-                    <div className="cp-card p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="cp-glass-panel p-4 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                             <div
                                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
@@ -129,7 +129,7 @@ export default function Feed({
                             className="fixed inset-0 z-50 flex items-center justify-center p-4"
                             style={{ backgroundColor: 'rgba(0,0,0,0.72)' }}
                         >
-                            <div className="cp-card w-full max-w-lg p-5 space-y-4">
+                            <div className="cp-glass-panel w-full max-w-lg p-5 sm:p-6 space-y-4">
                                 <div className="flex items-center justify-between">
                                     <div>
                                         <p className="cp-mono text-sm font-semibold">@{activeStoryGroup.creator.username}</p>
@@ -243,9 +243,9 @@ export default function Feed({
                     )}
 
                     {posts.length === 0 ? (
-                        <section className="cp-card p-10 text-center space-y-3">
+                        <section className="cp-glass-panel p-10 text-center space-y-3">
                             <Compass className="mx-auto h-8 w-8 cp-text-muted" />
-                            <h3 className="text-base font-semibold">Your following timeline is waiting</h3>
+                            <h3 className="cp-display text-2xl">Your following timeline is waiting</h3>
                             <p className="mx-auto max-w-md text-sm cp-text-muted">
                                 Follow approved creators in Discover or from Suggestions to see their posts, locked PPV drops, and stories here.
                             </p>
@@ -299,9 +299,9 @@ export default function Feed({
                         />
                     </form>
 
-                    <div className="cp-card p-4 space-y-3">
+                    <div className="cp-glass-panel p-4 space-y-3">
                         <div className="flex items-center justify-between">
-                            <h2 className="text-xs font-medium cp-text-muted">
+                            <h2 className="cp-display text-base">
                                 Suggested creators
                             </h2>
                             <Link href="/discover" className="text-xs font-medium cp-link">

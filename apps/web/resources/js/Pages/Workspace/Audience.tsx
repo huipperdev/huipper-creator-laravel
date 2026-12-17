@@ -33,10 +33,10 @@ export default function Audience({
     return (
         <WorkspaceLayout title="Creator Audience">
             <div className="grid gap-4 md:grid-cols-2">
-                <section className="cp-card p-5 space-y-3">
+                <section className="cp-glass-panel p-6 space-y-3">
                     <div className="flex items-center gap-2">
                         <Users className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
-                        <h2 className="text-base font-semibold">Active Subscribers ({subscribers.length})</h2>
+                        <h2 className="cp-display text-xl">Active Subscribers ({subscribers.length})</h2>
                     </div>
                     <p className="text-xs cp-text-muted">
                         Fan payment methods and personal billing details are never exposed to creators.
@@ -71,8 +71,8 @@ export default function Audience({
                     )}
                 </section>
 
-                <section className="cp-card p-5 space-y-3">
-                    <h2 className="text-base font-semibold">Followers ({followers.length})</h2>
+                <section className="cp-glass-panel p-6 space-y-3">
+                    <h2 className="cp-display text-xl">Followers ({followers.length})</h2>
                     {followers.length === 0 ? (
                         <p className="text-xs cp-text-muted py-4">No followers yet.</p>
                     ) : (

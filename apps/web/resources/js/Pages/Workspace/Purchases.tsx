@@ -22,11 +22,11 @@ interface PurchaseOrderItem {
 export default function Purchases({ orders }: { orders: PurchaseOrderItem[] }) {
     return (
         <WorkspaceLayout title="Purchases & Receipts">
-            <section className="cp-card p-5 space-y-4">
-                <div className="flex items-center gap-2">
+            <section className="cp-glass-panel p-6 space-y-4">
+                <div className="flex items-center gap-2.5">
                     <Receipt className="h-5 w-5" style={{ color: 'var(--cp-primary)' }} />
                     <div>
-                        <h2 className="text-base font-semibold">Order History ({orders.length})</h2>
+                        <h2 className="cp-display text-2xl">Order History ({orders.length})</h2>
                         <p className="text-xs cp-text-muted">
                             Verified server receipts for subscriptions, pay-per-view posts, and paid messages.
                         </p>
@@ -42,8 +42,7 @@ export default function Purchases({ orders }: { orders: PurchaseOrderItem[] }) {
                         {orders.map((o) => (
                             <article
                                 key={o.public_id}
-                                className="rounded-[12px] border p-4 flex flex-wrap items-center justify-between gap-3"
-                                style={{ borderColor: 'var(--cp-border)' }}
+                                className="cp-card-subtle p-4 flex flex-wrap items-center justify-between gap-3"
                             >
                                 <div className="space-y-1">
                                     <p className="text-sm font-semibold">
